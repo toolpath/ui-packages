@@ -1,0 +1,7 @@
+{
+  "extends": "@toolpath/dev-config/tsconfig/browser.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src", "tests", "oxlint.config.ts", "tsdown.config.ts", "vitest.config.ts"]
+}

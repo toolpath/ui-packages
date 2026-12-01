@@ -1,7 +1,8 @@
 /**
- * What each entry point drags in, asserted from the import graph: no package at all. The package is
- * plan mode — logic, data types and functions — plain rules a server, a browser or a worker can
- * import alike; a view over them belongs in `@toolpath/ui`. The graph is walked rather than
+ * What each entry point drags in, asserted from the import graph: no package but
+ * `@toolpath/tool-support`, the one home of `MM_PER_INCH`, which the thread catalog converts inch
+ * threads with. The package is plan mode — logic, data types and functions — plain rules a server,
+ * a browser or a worker can import alike; a view over them belongs in `@toolpath/ui`. The graph is walked rather than
  * rostered, so a module added under `src/` lands covered. `ts.preProcessFile` returns every
  * specifier without type checking.
  */
@@ -49,11 +50,26 @@ const packagesFrom = (entry: string, seen = new Set<string>()): Set<string> => {
   return packages
 }
 
+/** The only package plan mode may reach. */
+const ALLOWED: ReadonlySet<string> = new Set(['@toolpath/tool-support'])
+
 describe.each(['index.ts', 'parts/index.ts'])('src/%s', (entry) => {
-  it('reaches no package at all', () => {
+  it('reaches no package but @toolpath/tool-support', () => {
     const path = join(SRC, entry)
     expect(existsSync(path)).toBe(true)
-    expect([...packagesFrom(path)]).toEqual([])
+    expect([...packagesFrom(path)].filter((name) => !ALLOWED.has(name))).toEqual([])
+  })
+})
+
+describe('the package’s dependencies', () => {
+  it('are what the source reaches, so none goes stale', () => {
+    const manifest = JSON.parse(readFileSync(resolve(SRC, '../package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>
+    }
+    const reached = new Set(
+      ['index.ts', 'parts/index.ts'].flatMap((entry) => [...packagesFrom(join(SRC, entry))]),
+    )
+    expect(Object.keys(manifest.dependencies ?? {}).sort()).toEqual([...reached].sort())
   })
 })
 

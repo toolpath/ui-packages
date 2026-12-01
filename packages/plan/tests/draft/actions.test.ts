@@ -181,6 +181,8 @@ const samplesOf = (
         { kind, directions: [] },
         { kind, directions: null },
       ]
+    case 'setThreads':
+      return [{ kind, holes: [[3]], threading: null }]
   }
 }
 
@@ -967,6 +969,13 @@ describe('actionsFor', () => {
       'setAdditionalDirections',
     ])
     expect(actionsFor({ ...draft, setups: [] }, { part: true }, rules)).toEqual(['addSetup'])
+    // Threads, where an analysis numbered the holes' regions.
+    expect(actionsFor(draft, { part: true }, { ...rules, preparationId: 'p1' })).toEqual([
+      'remove',
+      'addSetup',
+      'setAdditionalDirections',
+      'setThreads',
+    ])
   })
 
   it('offers only what applyDraftAction carries out', () => {
@@ -985,10 +994,12 @@ describe('actionsFor', () => {
       [{ ...draft, done: [3], doneKernel: 'k1' }, { faces: [3, 4] }],
     ]
     const offered = new Set<DraftActionKind>()
+    // Read by an analysis, as a part with region plans is: its holes can be given threads.
+    const analyzed = { ...rules, preparationId: 'p1' }
     for (const [from, target] of targets) {
-      for (const kind of actionsFor(from, target, rules)) {
+      for (const kind of actionsFor(from, target, analyzed)) {
         const changes = samplesOf(kind, target, from).some((action) => {
-          const result = applyDraftAction(from, action, rules)
+          const result = applyDraftAction(from, action, analyzed)
           return !('refused' in result) && JSON.stringify(result.draft) !== JSON.stringify(from)
         })
         expect(changes, `${kind} on ${JSON.stringify(target)}`).toBe(true)

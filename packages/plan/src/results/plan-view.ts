@@ -10,6 +10,7 @@ import {
   type WithTrimmedFeatures,
 } from './plan'
 import { notFinishedIn } from './leftovers'
+import type { HoleShape } from '../holes/holes'
 
 /*
   Toolpath's plan in the kernel's own shape (`planView`): setups in machining order, each machined
@@ -33,6 +34,13 @@ export interface PlanFeatureRow {
 export interface FeatureBore {
   diameter: number
   label: string
+  /**
+   * The hole's whole shape, where it is read: holes listed together share a section only where it
+   * is identical (`holeKey`). Absent, by the bore alone.
+   */
+  hole?: HoleShape
+  /** Listed apart from holes identical to it, by this key: one a person took out of their group. */
+  apart?: string
 }
 
 /** One direction of a setup — the way the tool points — with the features cut from it. */

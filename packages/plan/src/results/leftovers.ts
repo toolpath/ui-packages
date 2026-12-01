@@ -1,3 +1,4 @@
+import type { HoleThreadSize } from '../holes/holes'
 import type { PlanDirection, TrimmedFeature } from './plan'
 
 /*
@@ -29,8 +30,11 @@ export interface NotMachinedFeature {
   why: NotMachinedWhy
   /** Its machining direction. */
   direction?: PlanDirection
-  /** For a hole: its bore and depth, mm. */
-  hole?: { diameter: number; depth: number }
+  /**
+   * For a hole: its bore and depth, mm — and the thread the model draws in it, where it does
+   * (absent on features kept before threads were).
+   */
+  hole?: { diameter: number; depth: number; thread?: HoleThreadSize }
 }
 
 /** A setup as Toolpath plans it: enough to say why a feature is left. */

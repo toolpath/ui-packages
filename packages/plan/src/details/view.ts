@@ -1,4 +1,5 @@
 import { tagKey, type Coverage, type Face } from '../faces/coverage'
+import { holeKeyer, isReadHole, type HoleShape } from '../holes/holes'
 import { featureTypeLabel, type WithTrimmedFeatures } from '../results/plan'
 import {
   featureRow,
@@ -56,8 +57,24 @@ export interface FeatureSectionView {
   tags: Array<string>
 }
 
-/** A bore's section key: to four places, as two holes read alike (`identicalHoles`). */
-const boreKey = (bore: FeatureBore): string => bore.diameter.toFixed(4)
+/**
+ * A bore's section key: identical holes (`holeKeyer`'s `keyOf`) where the hole's whole shape is
+ * read, else its diameter to four places, as two holes read alike.
+ */
+const boreKey = (bore: FeatureBore, keyOf: (hole: HoleShape) => string): string =>
+  bore.hole && isReadHole(bore.hole)
+    ? `${keyOf(bore.hole)}|${bore.apart ?? ''}`
+    : bore.diameter.toFixed(4)
+
+/** A bore's depth for sorting: 0 where none is read, or it is not a number. */
+const depthOf = (bore: FeatureBore): number => {
+  const depth = bore.hole?.depth
+  return depth !== undefined && Number.isFinite(depth) ? depth : 0
+}
+
+/** Smallest bore first, then shallowest; a bore with no depth read before those with one. */
+const byBoreSize = (a: FeatureBore, b: FeatureBore): number =>
+  a.diameter - b.diameter || depthOf(a) - depthOf(b)
 
 /**
  * A group's rows as the tree lists them: a section per feature type, in the order its first row was
@@ -115,13 +132,16 @@ const typeSection = (key: string, members: Array<PlanFeatureRow>): FeatureSectio
   }
 }
 
-/** A hole type's rows with a bore read, one section per bore, smallest first. */
+/**
+ * A hole type's rows with a bore read, one section per bore — per group of identical holes, where
+ * their shapes are read — smallest first, then shallowest.
+ */
 const boreSections = (
   type: string,
   members: ReadonlyArray<PlanFeatureRow>,
 ): Array<FeatureSectionView> =>
   [...rowsByBore(members)]
-    .sort(([, a], [, b]) => a.bore.diameter - b.bore.diameter)
+    .sort(([, a], [, b]) => byBoreSize(a.bore, b.bore))
     .map(([bore, at]): FeatureSectionView => ({
       key: `t:${type}:${bore}`,
       level: 'bore',
@@ -147,15 +167,17 @@ interface BoreRows {
 /** The rows with a bore read, by `boreKey`: each bore as first met, its rows in their order. */
 const rowsByBore = (rows: ReadonlyArray<PlanFeatureRow>): Map<string, BoreRows> => {
   const byBore = new Map<string, BoreRows>()
+  const keyOf = holeKeyer()
   for (const row of rows) {
     if (!hasBore(row)) {
       continue
     }
-    const at = byBore.get(boreKey(row.bore))
+    const key = boreKey(row.bore, keyOf)
+    const at = byBore.get(key)
     if (at) {
       at.rows.push(row)
     } else {
-      byBore.set(boreKey(row.bore), { bore: row.bore, rows: [row] })
+      byBore.set(key, { bore: row.bore, rows: [row] })
     }
   }
   return byBore

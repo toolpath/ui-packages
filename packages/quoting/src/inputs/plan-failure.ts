@@ -38,11 +38,13 @@ export const REGION_PLAN_REFUSALS = {
     'This part was analyzed again since its faces were ignored, so their numbers changed. Ignore them again.',
   staleCustom:
     'This part was analyzed again since a custom feature was made, so its regions changed. Re-create it.',
+  staleThreads:
+    'This part was analyzed again since threads were set on its holes, so their faces changed. Set them again.',
   unstatedPins: 'Some pinned features are not on this part’s current analysis. Pin them again.',
   notAnalyzedByRegion:
     'This part was analyzed before plans could be stated by region. Try again to analyze it again.',
   tooManyRegions:
-    'This plan states more faces than Toolpath takes in one plan. Ignore fewer faces, or make fewer or smaller custom features.',
+    'This plan states more faces than Toolpath takes in one plan. Ignore fewer faces, make fewer or smaller custom features, or set threads on fewer holes.',
 } as const
 
 /**

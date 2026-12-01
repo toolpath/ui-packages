@@ -37,6 +37,8 @@ export interface CustomFeature {
   planned is shown from its plan, never copied in here as something the person chose.
 */
 
+import type { HoleThread } from '../holes/threads'
+
 /** A group: a grouping of work, the features assigned in it, and the groups inside it. */
 export interface DraftGroup {
   id: string
@@ -84,6 +86,12 @@ export interface Constraints {
    * stated: `[]` with none would plan nothing (`additionalDirectionsSent`).
    */
   additionalDirections?: Array<PlanDirection> | null
+  /**
+   * Threads stated on holes, by region (`HoleThread`): each over the regions of one hole, no region
+   * in two of one analysis. Absent or `[]` for none, every hole as the model draws it. Sent as the
+   * plan spec's `regionThreading`.
+   */
+  threads?: Array<HoleThread>
 }
 
 /**

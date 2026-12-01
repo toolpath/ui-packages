@@ -265,6 +265,29 @@ describe('the fingerprint text', () => {
     )
   })
 
+  it('reads a draft stating threads as other inputs, and one stating none as it was', () => {
+    const [, every] = SAMPLES
+    const draft = every!.draft!
+    expect(fingerprintOf(every!.part, { ...draft, threads: [] })).toBe(every!.fingerprint)
+    const plain = [{ regions: [3], preparationId: 'prep-1', threading: null }]
+    expect(fingerprintOf(every!.part, { ...draft, threads: plain })).not.toBe(every!.fingerprint)
+  })
+
+  it('reads the same threads stored in another order as the same inputs', () => {
+    const [, every] = SAMPLES
+    const draft = every!.draft!
+    const threads = [
+      { regions: [9], preparationId: 'prep-1', threading: null },
+      { regions: [4, 3], preparationId: 'prep-1', threading: null },
+    ]
+    expect(fingerprintOf(every!.part, { ...draft, threads })).toBe(
+      fingerprintOf(every!.part, {
+        ...draft,
+        threads: [{ ...threads[1]!, regions: [3, 4] }, threads[0]!],
+      }),
+    )
+  })
+
   it('keeps the tool crib in its order: the first library is the one tried first', () => {
     const [, every, , crib] = SAMPLES
     expect(fingerprintOf(crib!.part, crib!.draft)).not.toBe(
@@ -331,6 +354,7 @@ describe('a part’s inputs', () => {
       statement: null,
       custom: null,
       additionalDirections: null,
+      threads: null,
       done: null,
       stock: null,
       materialId: null,

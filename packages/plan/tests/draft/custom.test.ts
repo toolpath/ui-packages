@@ -743,6 +743,27 @@ describe('region plans', () => {
     expect(stating(10_001).tooManyRegions).toBe(true)
   })
 
+  it('counts each stated thread entry as 50 regions, and at most 400 of them', () => {
+    const threading = (holes: number, regions = 0) =>
+      planSpecOf(
+        {
+          setups: [],
+          done: Array.from({ length: regions }, (_, i) => 100_000 + i),
+          threads: Array.from({ length: holes }, (_, i) => ({
+            regions: [i],
+            preparationId: 'p',
+            threading: null,
+          })),
+        },
+        'p',
+        [],
+      )
+    expect(threading(400).tooManyRegions).toBe(false)
+    expect(threading(401).tooManyRegions).toBe(true)
+    expect(threading(399, 50).tooManyRegions).toBe(false)
+    expect(threading(399, 51).tooManyRegions).toBe(true)
+  })
+
   it('refuses a stored group’s own features that are not lists of the part’s regions', () => {
     const stored = (custom: unknown) => [{ ...setups[0]!, features: [], custom }]
     const refused = { invalid: { kind: 'notCustomFeatures' } }

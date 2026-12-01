@@ -1,5 +1,13 @@
 # @toolpath/plan
 
+## 1.7.0
+
+### Minor Changes
+
+- aa521ca: Holes as a person treats them: `holeKindOf`, `holeKey` (what identical holes share: kind, bore, depth, bottom, thread and direction), `sameHoleShape` (whether two holes are identical, each figure within 0.0001, so kernel noise across a rounding step does not split them), `isReadHole` (whether every figure of that key is a finite number), `holeRows` (a list's identical holes as one row; a hole with a figure that is not a finite number is never grouped), `holesAmong` (the holes all of whose faces are among some regions, optionally keeping apart those that differ in something else), `regionsKey` (a set of faces as a key, in any order) and `holeGroupsOf` (identical holes in one place as one group; unread holes stay apart). `FeatureBore` takes an optional `hole` shape (and `apart`, to list one hole apart from those identical to it), and `featureSections` sections a hole type's rows by identical holes where it is given, smallest then shallowest first. Adds a frozen thread catalog of 75 ISO metric 6H and 52 Unified 2B threads in millimetres (`THREAD_CATALOG`, `catalogThread`, `catalogThreadOf`); number sizes are labelled with a number sign (`#10-32 UNF`).
+- 1df2a2a: Threads stated on holes: `Constraints.threads` (`HoleThread`: a hole's regions, the `preparationId` that numbered them, and a `StatedThread` or null for a plain hole), the `setThreads` draft action (offered on the part where an analysis numbered its regions; it also drops threads stated under another analysis, and states holes given that share a region as one entry), `planSpecOf` stating them as `regionThreading` hole by hole (one entry per hole, by its smallest region), and `parseThreads` (a thread is read by its catalog name, its dimensions the catalog's), `statedThreadLookup` (a hole's stated thread by its regions, built once for many holes), `staleThreadsOf`, `regionThreadingOf`. Thread helpers: `tapDrill` (cut tap and thread mill `D − %·P/76.98`, form tap `D − %·P/147.06`), `closestThreads` (always offering the closest thread), `tooWideFor`, `defaultPercentage`, `statedThreadOf`. A hole shape's thread can carry its % and process, which `holeKey` tells apart. `planSpecOf`'s `tooManyRegions` counts each `regionThreading` entry as 50 regions, and at most 400 of them (400 holes), as the Engine does. `actionsFor` reads `preparationId` from the rules it is given. `NotMachinedFeature.hole` can carry the thread the model draws in it (`thread`), so a page can name the hole by it.
+- 4173247: `@toolpath/plan` now depends on `@toolpath/tool-support`: the thread catalog converts Unified threads with its `MM_PER_INCH`, the one place the tree states the constant.
+
 ## 1.6.0
 
 ### Minor Changes

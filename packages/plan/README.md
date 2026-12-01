@@ -15,7 +15,8 @@ pnpm add @toolpath/plan
 import { actionsFor, applyDraftAction, planDetails, statementOf } from '@toolpath/plan'
 ```
 
-The package is logic only: no React, no DOM and no CSS, and no dependencies. A view over these
+The package is logic only: no React, no DOM and no CSS. Its one dependency is
+`@toolpath/tool-support`, for the inch constant (`MM_PER_INCH`). A view over these
 rules belongs in `@toolpath/ui`. `@toolpath/plan/parts` is the other entry (see
 [The plan's details](#the-plans-details-plandetails)). The stock, the tool crib and units are in
 [`@toolpath/quoting`](../quoting): `@toolpath/quoting/inputs` and `@toolpath/quoting/units`.
@@ -376,6 +377,41 @@ pointer is in and the depth it is dragged to, and gets back the depth allowed an
 group's id and a zone, or `{ zone: 'first' }` or `{ zone: 'last' }` at the top, with no group named.
 The pointer, the rows and the pixels stay in the app.
 `directionAnalysis` says whether a direction has been analyzed.
+
+## Holes and threads
+
+```ts
+import { catalogThreadOf, holeRows, type HoleShape } from '@toolpath/plan'
+```
+
+A person treats identical holes as one: twelve M6 tapped holes are one row, one name and one edit.
+A group is a way of showing holes only; Toolpath is still sent each hole.
+
+- **`holeKey(shape)`**: what identical holes share, as a string: kind (`holeKindOf`), bore, depth,
+  the bottom's cone, the thread (with its % and process, where a person stated them) and the
+  direction it is read from, each to four places. Check `isReadHole(shape)` first: a figure that is
+  not a finite number gives every such hole one key.
+- **`holeRows(rows, alike?)`**: a list's rows with identical holes as one row, where the first of
+  them is listed. `alike` adds what else they must share, such as a setup's tool. A row whose
+  `bore.hole` is absent, or has a figure that is not a finite number, is never grouped.
+- **`holesAmong(features, regions)`**: the holes all of whose faces are among some regions, as
+  rows, and the regions left.
+- **`holeGroupsOf(holes)`**: holes as groups of identical holes in one place (a folder, ignored,
+  left to Toolpath), smallest then shallowest. Identical holes in two places are two groups. A
+  hole with a figure that is not a finite number is a group of its own, after the rest.
+- **`Constraints.threads`** (`HoleThread`): threads a person states on holes, by region, with the
+  `preparationId` that numbered them; `threading: null` makes a hole plain. Edit them with the
+  `setThreads` draft action (`setThreadsEdit`), which also drops threads stated under another
+  analysis (`staleThreadsOf`). `planSpecOf` sends them as `regionThreading` (`regionThreadingOf`).
+  `parseThreads` reads them as stored or sent: a thread is its catalog name, with the catalog's
+  dimensions. `closestThreads`, `tapDrill`, `tooWideFor` and `defaultPercentage` help offer one.
+- **`FeatureBore.hole`**: give it to `featureSections` and a hole type's rows are sectioned by
+  identical holes, smallest then shallowest, instead of by bore alone.
+  `FeatureBore.apart` lists a hole apart from those identical to it, by its key: one a person took
+  out of its group.
+- **`THREAD_CATALOG`**: 76 ISO metric 6H and 52 Unified 2B threads, in millimetres, with the
+  limits of the hole each is cut to. `catalogThread(name)` finds one by name, and
+  `catalogThreadOf(diameter, pitch)` finds the one a modeled thread is. The catalog is frozen.
 
 `tests/sdk-contract.test.ts` checks these types against `@toolpath/api`'s. The type checker
 (`pnpm check-types`) runs that check; `vitest` alone does not.

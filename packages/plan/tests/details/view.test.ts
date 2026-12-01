@@ -570,4 +570,52 @@ describe('featureSections', () => {
     expect(holes!.rows.map((row) => row.tag)).toEqual(['c'])
     expect(holes!.tags).toEqual(['b', 'a', 'd', 'c'])
   })
+
+  describe('with each hole’s shape read', () => {
+    const shaped = (tag: string, depth: number, thread: boolean) => ({
+      ...hole(tag),
+      bore: {
+        diameter: 5,
+        label: `Hole ${depth}`,
+        hole: {
+          kind: 'blind' as const,
+          diameter: 5,
+          depth,
+          thread: thread ? { basicDiameter: 6, threadPitch: 1, leftHand: false } : null,
+          direction: up,
+        },
+      },
+    })
+
+    it('sections holes of one bore apart where their shapes differ, shallowest first', () => {
+      const [holes] = featureSections([
+        shaped('a', 12, false),
+        shaped('b', 8, false),
+        shaped('c', 12, false),
+        shaped('d', 12, true),
+      ])
+      expect(holes!.sections.map((section) => [section.label, section.tags])).toEqual([
+        ['Hole 8', ['b']],
+        ['Hole 12', ['a', 'c']],
+        ['Hole 12', ['d']],
+      ])
+    })
+
+    it('gives every section of one type its own key', () => {
+      const [holes] = featureSections([shaped('a', 12, false), shaped('d', 12, true)])
+      const keys = holes!.sections.map((section) => section.key)
+      expect(new Set(keys).size).toBe(keys.length)
+    })
+
+    it('keeps a hole with its shape read apart from one of the same bore without, that first', () => {
+      const [holes] = featureSections([shaped('a', 12, false), hole('b', 5)])
+      expect(holes!.sections.map((section) => section.tags)).toEqual([['b'], ['a']])
+    })
+
+    it('sections a hole whose shape is not read whole by its bore alone', () => {
+      const unread = shaped('x', Number.NaN, false)
+      const [holes] = featureSections([unread, hole('y', 5)])
+      expect(holes!.sections.map((section) => section.tags)).toEqual([['x', 'y']])
+    })
+  })
 })

@@ -5,6 +5,7 @@ import {
   statementOf,
   withGroups,
   type DraftSetup,
+  type HoleThread,
   type Statement,
 } from '@toolpath/plan'
 
@@ -44,6 +45,8 @@ export interface PlanInputs {
    * (`additionalDirectionsSent`); null or absent for any. Only a plan spec carries them.
    */
   additionalDirections?: Array<PlanDirection> | null
+  /** Threads stated on holes, by region; null or absent for none. Only a plan spec carries them. */
+  threads?: Array<HoleThread> | null
   /** The stock it is planned from (`effectiveStock`): a body of its file, or its policy. */
   stock: SentStock | null
   materialId: string | null
@@ -59,6 +62,8 @@ export interface DraftRow {
   kernelVersion: string | null
   /** Null or absent: Toolpath may add setups in any direction. */
   additionalDirections?: ReadonlyArray<PlanDirection> | null
+  /** Absent or empty: every hole as its model draws it. */
+  threads?: ReadonlyArray<HoleThread>
 }
 
 /** A part's columns that are its plan's inputs; absent reads as none. */
@@ -90,12 +95,29 @@ export const draftDone = (row: Omit<DraftRow, 'setups'>): DoneRegions | null =>
       }
     : null
 
+/**
+ * A draft's threads in one order — by analysis, then smallest region, each hole's regions ascending
+ * — or null for none: the same threads stored in another order are the same inputs, never a re-plan.
+ */
+const threadsSent = (threads: DraftRow['threads']): PlanInputs['threads'] => {
+  if (!threads?.length) {
+    return null
+  }
+  return threads
+    .map((each) => ({ ...each, regions: [...each.regions].sort((a, b) => a - b) }))
+    .sort(
+      (a, b) =>
+        a.preparationId.localeCompare(b.preparationId) || (a.regions[0] ?? 0) - (b.regions[0] ?? 0),
+    )
+}
+
 /** A part's inputs as they stand: its row, and its draft — none for a part never edited. */
 export const planInputsOf = (part: FingerprintPart, draft: DraftRow | null): PlanInputs => ({
   statement: draft ? draftStatement(draft) : null,
   done: draft ? draftDone(draft) : null,
   custom: draft ? draftCustom(draft) : null,
   additionalDirections: draft ? additionalDirectionsSent(draft) : null,
+  threads: draft ? threadsSent(draft.threads) : null,
   stock: stockOf(part),
   materialId: part.materialId ?? null,
   machineProfileId: part.machineProfileId ?? null,
@@ -140,6 +162,8 @@ export const fingerprintText = (inputs: PlanInputs): string =>
       ...(inputs.custom ? { custom: inputs.custom } : {}),
       // Likewise only where Toolpath may not add setups everywhere.
       ...(inputs.additionalDirections ? { additionalDirections: inputs.additionalDirections } : {}),
+      // And threads only where a draft states some.
+      ...(inputs.threads ? { threads: inputs.threads } : {}),
       done: inputs.done && {
         kernelVersion: inputs.done.kernelVersion,
         regions: [...inputs.done.regions].sort((a, b) => a - b),

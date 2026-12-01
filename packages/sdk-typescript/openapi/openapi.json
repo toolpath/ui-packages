@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Toolpath Engine API",
-    "version": "1.49.0",
+    "version": "1.50.0",
     "description": "Public REST API for Toolpath engine operations.\n\n**Waiting for a job.** Every operation that queues work answers `202` with a `jobId`.\nWait for it with **Stream job updates** (`GET /v1/jobs/{id}/events`), a server-sent event\nstream that sends the job at once, sends it again on every change, and closes after\nsending `succeeded` or `failed`. Both are final. An attempt exceeding its configured\ndeadline (default 300 seconds) fails without retry. Exhausted queue deliveries are\nrecovered by the worker from its DLQ, usually within a few minutes after the last\ndelivery with healthy consumers; outages delay recovery. A job still queued after\n24 hours fails. Read the result as soon as the stream sends `succeeded`, and report the `error`\nas soon as it sends `failed`. Do not wait by calling **Get a job** or a result endpoint in\na loop: a stream is one request however long the job runs, while a loop spends one request\nof the key’s rate limit on every call. In a browser, read the stream with `fetch` and an\nSSE parser: `EventSource` cannot send the `Authorization` header.\n\n**Experimental.** Machining plans and toolpath calculation — creating, listing, and reading\nplans, calculating toolpaths, and reading toolpath results and machining time — and\nmulti-body CAD files, under the `Files` tag, are experimental: available now but still\ngaining functionality; planned additions include plan constraints and specifying material and\nstock, among others. You can build against them today, but they may change substantially in a\nminor release — reshaped, renamed, or removed — where the rest of the API keeps breaking\nchanges for a major version, apart from small ones with no material effect on clients. Every\nbreaking change is listed in the release notes, so check them before upgrading. Plan and\ntoolpath operations are grouped under the `Plans` and `Toolpaths` tags; every experimental\noperation, field, and schema is marked `x-toolpath-experimental`.\n\n**Units.** All dimensional values — in parts and in feature details — are in\nmillimetres; all angles are in degrees. Each part response also states this in its `units` field.\n\n**Browser use.** CORS is per API key: a request only receives an\n`Access-Control-Allow-Origin` header when its `Origin` is in the allowlist configured on the\nkey used (set when creating or editing the key in the portal). A key with no allowed origins\nis server-to-server only. A Bearer API key placed in client-side JavaScript is readable by\nanyone — restrict its origins, prefer a key granted read access only (writes made with it\nare rejected with 403 `read_only_key`), or proxy requests through your own server.\n\n**Access and billing.** An API key is granted read and write access separately in each area\nof the API — the core API (uploads, part display, holders, and jobs), DFM (part analysis,\nfeature datasheets, and plans), and Quoting (toolpaths and machining time) — and that access\ncan be edited on an existing key in the portal. Every operation states its area in its\n`x-toolpath-product` field (`core`, `dfm`, or `quoting`) and whether the call is billed in\n`x-toolpath-metered`. Reads are free but still belong to their product: reading a plan needs\nDFM access, and reading toolpaths needs Quoting. `GET` reads; every other method writes. A key\nwith no access to the operation’s area is refused with 403 `product_mismatch`; one with read\naccess used for a write is refused with 403 `read_only_key`."
   },
   "tags": [
@@ -2945,6 +2945,115 @@
             "maxItems": 20000,
             "description": "Regions no setup machines — already at their final surface, or not to be machined — as indices into the part’s `regions`. No feature planned holds one, and they are left out of the plan’s `issues`, machining times and toolpaths. Omit for none."
           },
+          "regionThreading": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "region": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "threading": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "spec": {
+                      "type": "object",
+                      "properties": {
+                        "side": {
+                          "type": "string",
+                          "enum": [
+                            "Internal",
+                            "External"
+                          ],
+                          "description": "Which side of the thread the part is: `Internal`, a hole, or `External`, a stud. Absent, internal."
+                        },
+                        "basicDiameter": {
+                          "type": "number",
+                          "description": "Nominal major diameter of the thread, in mm."
+                        },
+                        "threadPitch": {
+                          "type": "number",
+                          "description": "Distance between thread crests, in mm."
+                        },
+                        "minMinorDiameter": {
+                          "type": "number",
+                          "description": "Smallest allowed minor diameter, in mm."
+                        },
+                        "maxMinorDiameter": {
+                          "type": "number",
+                          "description": "Largest allowed minor diameter, in mm."
+                        },
+                        "minMajorDiameter": {
+                          "type": "number",
+                          "description": "Smallest allowed major diameter, in mm."
+                        },
+                        "maxMajorDiameter": {
+                          "type": "number",
+                          "description": "Largest allowed major diameter, in mm; absent, `minMajorDiameter`."
+                        },
+                        "threadPercentage": {
+                          "type": "number",
+                          "description": "How much of the theoretical thread depth is formed, as a percentage, above 0 and at most 100: how far below the major diameter a hole is drilled before its thread is cut."
+                        },
+                        "handedness": {
+                          "type": "string",
+                          "enum": [
+                            "Right",
+                            "Left"
+                          ],
+                          "description": "Which way the thread turns; absent, right-hand."
+                        },
+                        "threadProfileDeg": {
+                          "type": "number",
+                          "description": "The included angle between the thread’s flanks, in degrees, strictly between 0 and 180; absent, 60."
+                        },
+                        "threadTaperDeg": {
+                          "type": "number",
+                          "description": "The half angle between the thread’s pitch cone and its axis, in degrees, at least 0 and below 90; absent, 0, a straight thread."
+                        }
+                      },
+                      "required": [
+                        "basicDiameter",
+                        "threadPitch",
+                        "minMinorDiameter",
+                        "maxMinorDiameter",
+                        "minMajorDiameter",
+                        "threadPercentage"
+                      ],
+                      "additionalProperties": false,
+                      "description": "The thread’s dimensions."
+                    },
+                    "process": {
+                      "type": "string",
+                      "enum": [
+                        "ThreadMill",
+                        "CutTap",
+                        "FormTap"
+                      ],
+                      "description": "How the thread is cut: `CutTap`, `FormTap` or `ThreadMill`. Absent, Toolpath chooses: a cutting tap where one fits, a thread mill otherwise, never a forming tap. An external thread is milled: a tap stated for one is refused."
+                    }
+                  },
+                  "required": [
+                    "spec"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The thread the region is to receive and the process to cut it, or null for none."
+                }
+              },
+              "required": [
+                "region",
+                "threading"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 400,
+            "description": "The thread each listed region is to receive, overriding the part’s own modeled threads there: one entry per region, by index into the part’s `regions`. An entry’s `threading` is the thread, in the shape a feature’s datasheet reads one, with the process to cut it, or null for a plain hole where the part models a thread. An entry over any one region of a hole or circular wall states the whole of it, so one entry per hole is enough: its thread goes over every region of the wall (a region named by its own entry keeping that), in place of the modeled thread; a hole no entry names keeps its own. A thread is stated over the regions of a hole’s or stud’s cylindrical wall; one the kernel cannot cut there — an internal thread over a stud, a wall wider than the thread’s major or narrower than its sharp crest — fails the job, its `error` beginning `refused_plan_spec:`. An entry counts as 50 region indices toward the spec’s cap. Omit for none: every hole keeps its modeled thread."
+          },
           "setups": {
             "type": "array",
             "items": {
@@ -3090,7 +3199,7 @@
           "preparationId"
         ],
         "additionalProperties": false,
-        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nA plan stated by region index: the region space it is in, the regions it skips, the setups it starts with, and the features each must machine. Everything it leaves open, the planner fills in. A field left out takes its default. A plan read serves its own completed, every field written out and every feature’s type stated, to edit and send back. A spec holds at most 20,000 region indices over all its lists.",
+        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nA plan stated by region index: the region space it is in, the regions it skips, the threads its holes receive, the setups it starts with, and the features each must machine. Everything it leaves open, the planner fills in. A field left out takes its default. A plan read serves its own completed, every field written out and every feature’s type stated, to edit and send back. A spec holds at most 20,000 region indices over all its lists, each `regionThreading` entry counting as 50.",
         "x-toolpath-experimental": true
       },
       "AutomaticFlatBarStock": {

@@ -1,3 +1,4 @@
+import { regionThreadingOf, type RegionThreadingStatement } from '../holes/threads'
 import { tagKey } from '../faces/coverage'
 import type { PlanDirection, TrimmedFeature } from '../results/plan'
 import {
@@ -396,6 +397,8 @@ export interface PlanSpecStatement {
   }>
   /** The directions Toolpath may add setups in; absent for any, `[]` for none. */
   additionalDirections?: Array<PlanDirection>
+  /** Threads stated on holes, one entry per hole (`regionThreadingOf`); absent for none. */
+  regionThreading?: Array<RegionThreadingStatement>
 }
 
 /** Where a feature of a plan spec came from: the group it is stated in, and the feature there. */
@@ -403,6 +406,12 @@ export interface SpecSource {
   groupId: string
   feature: FeatureRef
 }
+
+/**
+ * The Engine's weight on each `regionThreading` entry toward `MAX_SPEC_REGIONS`, and so the most
+ * entries one spec holds: an entry, its thread written out, is as long as 50 region indices.
+ */
+const THREADING_ENTRY_WEIGHT = 50
 
 /** A draft's plan spec, where each feature in it came from, and what it could not state. */
 export interface DraftPlanSpec {
@@ -419,7 +428,7 @@ export interface DraftPlanSpec {
   unstated: Array<{ groupId: string; tag: string }>
   /**
    * Whether the spec holds more region indices, over all its lists, than the Engine takes in one
-   * (20,000): sent, it would be refused.
+   * (20,000, each thread entry counting 50): sent, it would be refused.
    */
   tooManyRegions: boolean
 }
@@ -430,10 +439,10 @@ export interface DraftPlanSpec {
  * group's own as its regions, with the type it carries (a feature a plan cut), else a type only where
  * they are exactly one feature read from the frame's direction, and exclusive to the frame unless
  * another frame holds them too. Done regions are skipped, and a feature left with none is not
- * stated.
+ * stated. Threads stated on holes under this analysis go hole by hole (`regionThreadingOf`).
  */
 export const planSpecOf = (
-  draft: Pick<Constraints, 'setups' | 'done' | 'additionalDirections'>,
+  draft: Pick<Constraints, 'setups' | 'done' | 'additionalDirections' | 'threads'>,
   preparationId: string,
   features: ReadonlyArray<SpecFeature>,
 ): DraftPlanSpec => {
@@ -525,8 +534,13 @@ export const planSpecOf = (
   if (additional) {
     spec.additionalDirections = additional
   }
+  const threading = regionThreadingOf(draft.threads, preparationId)
+  if (threading.length > 0) {
+    spec.regionThreading = threading
+  }
   // A region of a feature exclusive to its frame is in two lists, and the Engine counts both.
   const count =
+    threading.length * THREADING_ENTRY_WEIGHT +
     (spec.skippedRegions?.length ?? 0) +
     (spec.setups ?? []).reduce(
       (sum, setup) =>
@@ -539,6 +553,7 @@ export const planSpecOf = (
     spec,
     sources: frames.map(({ all }) => all.map(({ source }) => source)),
     unstated,
+    // At 50 each, the count passes the cap before the threads pass 400 (the Engine's `MAX_REGION_THREADING`).
     tooManyRegions: count > MAX_SPEC_REGIONS,
   }
 }

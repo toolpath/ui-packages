@@ -14,6 +14,8 @@
  *   (`view`), and why a feature is left (`leftovers`).
  * - `faces/`: what a draft and a plan leave of each face: assigned, at shape in stock, done, open,
  *   machined or not machined.
+ * - `holes/`: holes as a person treats them — identical holes as one group (`holes`), and the
+ *   threads a hole can be given (`catalog`).
  * - `details/`: the plan's details in one call (`planDetails`): its constraints, Toolpath's plan, its
  *   lookups, how each face shows and where a feature is (`state`). The functions it is built from
  *   are `@toolpath/plan/parts`.
@@ -166,3 +168,43 @@ export {
   type UnmachinedMark,
 } from './results/view'
 export * from './draft/compare'
+export {
+  catalogThread,
+  catalogThreadOf,
+  THREAD_CATALOG,
+  type CatalogThread,
+  type ThreadDimensions,
+  type ThreadFamily,
+} from './holes/catalog'
+export {
+  holeGroupsOf,
+  holeKey,
+  holeKindOf,
+  holeRows,
+  holesAmong,
+  isReadHole,
+  sameHoleShape,
+  regionsKey,
+  type HoleGroup,
+  type HoleKind,
+  type HoleRow,
+  type HoleShape,
+  type HoleThreadSize,
+  type PlacedHole,
+} from './holes/holes'
+export {
+  closestThreads,
+  defaultPercentage,
+  parseThreads,
+  regionThreadingOf,
+  setThreadsEdit,
+  staleThreadsOf,
+  statedThreadOf,
+  tapDrill,
+  statedThreadLookup,
+  tooWideFor,
+  type HoleThread,
+  type RegionThreadingStatement,
+  type StatedThread,
+  type ThreadProcess,
+} from './holes/threads'

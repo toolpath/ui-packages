@@ -55,6 +55,7 @@ import {
   type FeatureRef,
 } from './custom'
 import { leftoverCut } from './pieces'
+import { setThreadsEdit, type StatedThread } from '../holes/threads'
 import { groupRef, GONE, MAX_DEPTH, type Refusal, type Refused, TOO_DEEP } from './refusals'
 
 /*
@@ -209,6 +210,16 @@ export type DraftAction =
    * (`[]`).
    */
   | { kind: 'setAdditionalDirections'; directions: ReadonlyArray<PlanDirection> | null }
+  /**
+   * Holes given one thread, or made plain (`threading: null`), each by its regions: whatever was
+   * stated over any of those regions goes. Stamped with the part's `preparationId`, without which
+   * it is refused.
+   */
+  | {
+      kind: 'setThreads'
+      holes: ReadonlyArray<ReadonlyArray<number>>
+      threading: StatedThread | null
+    }
 
 export type DraftActionKind = DraftAction['kind']
 
@@ -242,6 +253,7 @@ export const DRAFT_ACTION_KINDS: ReadonlyArray<DraftActionKind> = [
   'ignoreRegions',
   'trimmedAsOwn',
   'setAdditionalDirections',
+  'setThreads',
 ]
 
 /**
@@ -892,6 +904,18 @@ const CARRY_OUT: { readonly [K in DraftActionKind]: CarryOut<K> } = {
       ? withConstraints(draft, { ...draft, additionalDirections: directions })
       : { refused: NOT_AN_ACTION }
   },
+  setThreads: ({ draft, rules }, action) =>
+    Array.isArray(action.holes) && action.holes.length > 0 && rules.preparationId
+      ? withConstraints(draft, {
+          ...draft,
+          threads: setThreadsEdit(
+            draft.threads ?? [],
+            action.holes,
+            action.threading,
+            rules.preparationId,
+          ),
+        })
+      : { refused: NOT_AN_ACTION },
 }
 
 /** One action carried out by its kind's function — or refused, its kind not on the list. */
@@ -927,7 +951,7 @@ export type ActionTarget =
 export const actionsFor = (
   draft: Constraints,
   target: ActionTarget,
-  rules: Pick<PlanRules, 'kernel' | 'unplannable'>,
+  rules: Pick<PlanRules, 'kernel' | 'unplannable' | 'preparationId'>,
 ): Array<DraftActionKind> => {
   const allowed = new Set(actionsOn(draft, target, rules))
   return DRAFT_ACTION_KINDS.filter((kind) => allowed.has(kind))
@@ -937,7 +961,7 @@ export const actionsFor = (
 const actionsOn = (
   draft: Constraints,
   target: ActionTarget,
-  rules: Pick<PlanRules, 'kernel' | 'unplannable'>,
+  rules: Pick<PlanRules, 'kernel' | 'unplannable' | 'preparationId'>,
 ): Array<DraftActionKind> => {
   if ('group' in target) {
     return groupActions(draft.setups, target.group)
@@ -953,7 +977,7 @@ const actionsOn = (
   if ('faces' in target) {
     return faceActions(draft, target.faces, rules.kernel)
   }
-  return partActions(draft.setups)
+  return partActions(draft.setups, rules.preparationId ?? null)
 }
 
 /** `kinds` where `yes`, none where not. */
@@ -962,12 +986,17 @@ const when = (yes: boolean, ...kinds: Array<DraftActionKind>): Array<DraftAction
 
 /**
  * What can be done on the part: add a setup, while there is room; remove them all; say whether
- * Toolpath may add setups.
+ * Toolpath may add setups; state threads on its holes, where its analysis numbered their regions.
  */
-const partActions = (setups: ReadonlyArray<DraftSetup>): Array<DraftActionKind> => [
+const partActions = (
+  setups: ReadonlyArray<DraftSetup>,
+  preparationId: string | null,
+): Array<DraftActionKind> => [
   ...when(setups.length < MAX_SETUPS, 'addSetup'),
   // Only a stated setup can stand alone: with none, Toolpath must add them.
   ...when(setups.length > 0, 'remove', 'setAdditionalDirections'),
+  // A thread names its hole's regions, which only an analysis numbers.
+  ...when(preparationId !== null, 'setThreads'),
 ]
 
 /** What can be done to a setup or group; nothing for one the draft does not hold. */

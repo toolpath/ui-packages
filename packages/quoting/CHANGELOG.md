@@ -1,5 +1,18 @@
 # @toolpath/quoting
 
+## 2.4.0
+
+### Minor Changes
+
+- 1df2a2a: A part's plan inputs carry the threads its draft states (`PlanInputs.threads`, `DraftRow.threads`), in one order (by analysis, then smallest region), in its fingerprint only where some are stated, so no other part's fingerprint moves and the same threads stored in another order are no re-plan. Adds the `staleThreads` region-plan refusal, for threads stated under an earlier analysis. The `tooManyRegions` refusal now names threads too.
+
+### Patch Changes
+
+- Updated dependencies [aa521ca]
+- Updated dependencies [1df2a2a]
+- Updated dependencies [4173247]
+  - @toolpath/plan@1.7.0
+
 ## 2.3.0
 
 ### Minor Changes

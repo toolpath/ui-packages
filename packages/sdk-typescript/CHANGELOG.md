@@ -1,5 +1,42 @@
 # @toolpath/api
 
+## 0.27.0
+
+### Minor Changes
+
+- 189d539: Regenerate the TypeScript SDK for Engine API 1.50.0.
+
+  ### Engine API 1.50.0
+
+  A plan spec can state the thread each hole receives: `regionThreading`, experimental. A stated
+  thread takes the place of the part's modeled thread over its region, and a stated null makes a
+  modeled thread a plain hole; every other hole keeps its modeled thread.
+
+  **Plan and toolpath requests** (`POST /v1/parts/{id}/plans`, `POST /v1/parts/{id}/toolpaths`,
+  `POST /v1/plans/{planId}/toolpaths`):
+
+  - Experimental: `planSpec.regionThreading` lists one entry per region, by index into the part's
+    `regions`. An entry's `threading` is a thread in the shape a feature's datasheet reads one — its
+    `spec` (a `ThreadSpec`, in mm) and the `process` to cut it (`CutTap`, `FormTap` or `ThreadMill`;
+    omit it for Toolpath to choose) — or null for a plain hole. An entry over any one region of a
+    hole or circular wall states the whole of it, so one entry per hole is enough: its thread goes
+    over every region of the wall, in place of the modeled thread. The 202 echoes it.
+  - A region named twice, a thread whose figures are not positive, whose `threadPercentage` is over
+    100, whose minimum lies above its maximum, whose form has no depth, or whose angles are out of
+    range, is refused (400). So is a `CutTap` or `FormTap` stated for an `External` thread: an
+    external thread is milled.
+  - A region the part does not have fails the job as `refused_plan_spec:`, in a clause
+    `the plan spec: regionThreading names …`. So does a thread the kernel cannot cut over its wall,
+    in a clause `the plan spec: the thread stated over region … is refused: …`.
+  - An entry counts as 50 region indices toward the spec's cap of 20,000, so a spec holds at most
+    400 entries.
+
+  **Plans** (`GET /v1/plans/{planId}`):
+
+  - Experimental: a plan's completed `planSpec` states the job's own `regionThreading`, ascending by
+    region, `[]` for none: sent back, it plans the same threads. It is absent from plans made before
+    this release.
+
 ## 0.26.0
 
 ### Minor Changes

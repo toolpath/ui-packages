@@ -110,6 +110,7 @@ const CONSTRAINT_KEYS: Record<keyof Constraints, true> = {
   done: true,
   doneKernel: true,
   additionalDirections: true,
+  threads: true,
 }
 
 const isConstraint = (key: PropertyKey): boolean => Object.hasOwn(CONSTRAINT_KEYS, key)
