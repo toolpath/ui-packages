@@ -20,7 +20,7 @@ import {
 /**
  * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
  *
- * A shop’s own Fusion tool library, uploaded with **Upload a tool library** and named by `toolLibraryId`. Its milling tools run at the feeds and speeds of the presets `presets` names, and every purpose those leave is priced for the job’s material. The machine’s `maxRpm` holds none of them: a preset runs as stated, and what the presets leave is priced under the default ceiling of 15000 rev/min.
+ * A shop’s own Fusion tool library, uploaded with **Upload a tool library** and named by `toolLibraryId`. Its milling tools run at the feeds and speeds of the presets `presets` names, and every purpose those leave is priced for the job’s material. Every purpose is held under the machine’s `maxRpm`, as synthesized tools are (15000 rev/min where the job states none), and under a default feed ceiling of 7620 mm/min: a preset faster than either runs at the ceiling, its speed and feed brought down together, so it keeps the chip it states.
  * @export
  * @interface FusionToolLibrary
  */

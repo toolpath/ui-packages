@@ -22,7 +22,7 @@ export interface PlanIssueFeature {
    */
   featureTag: string
   /**
-   * Why no setup machines it. `ToolsRefused`: no tool of the plan can cut it, so it was never offered to the planner. `Revoked`: it shares regions with a pocket-like feature of another direction, which must be machined as that pocket. `RefusesEveryTool`: its own measurement admits no tool at all. `MeasurementFailed`: its clearance measurement failed. `FallbackNotNeeded`: only a fallback tool cuts it, and other features machine every region it would with the tool crib alone, so the plan does without it (`fallbackTools`). `Unmeasured`: the plan’s reading of it would not measure, so nothing is known of it. Other values may be added.
+   * Why no setup machines it. `ToolsRefused`: no tool of the plan can cut it, so it was never offered to the planner. `Revoked`: it shares regions with a pocket-like feature of another direction, which must be machined as that pocket. `RefusesEveryTool`: its own measurement admits no tool at all. `MeasurementFailed`: its clearance measurement failed. `FallbackNotNeeded`: only a fallback tool cuts it, and other features machine every region it would with the tool crib alone, so the plan does without it (`fallbackTools`). `Unmeasured`: the plan’s reading of it would not measure, so nothing is known of it. `DependencyNotMet` (experimental): it waits for material that nothing in play cuts in a setup running no later than its own, as a wall whose finish would cut into that material does, so no plan lets it be cut. The setups the request states (`planSpec` or `setupPlan`) run first, in the order stated, then any other setup gripping the initial stock, then the rest. Other values may be added.
    * @type {string}
    * @memberof PlanIssueFeature
    */

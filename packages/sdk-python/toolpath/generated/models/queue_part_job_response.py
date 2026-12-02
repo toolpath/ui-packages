@@ -38,7 +38,7 @@ class QueuePartJobResponse:
         tool_crib (list[FusionToolLibrary | ImplicitToolLibrary]): The tool crib the job was planned with — the
             request’s, or the default when it named none — as validated.
         machine (None | QueuePartJobResponseMachineType0): The machine the job was recorded against — the request’s, or
-            null when it named none — and whose `maxRpm` its synthesized tools are held under.
+            null when it named none — and whose `maxRpm` its tools are held under.
         setup_plan (None | QueuePartJobResponseSetupPlanType0): The setup plan the job extends — the request’s, or null
             for the kernel’s own plan.
         done_regions (None | QueuePartJobResponseDoneRegionsType0): The regions the job treats as done — the request’s,

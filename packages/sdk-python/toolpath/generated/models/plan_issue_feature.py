@@ -21,7 +21,11 @@ class PlanIssueFeature:
             machined as that pocket. `RefusesEveryTool`: its own measurement admits no tool at all. `MeasurementFailed`: its
             clearance measurement failed. `FallbackNotNeeded`: only a fallback tool cuts it, and other features machine
             every region it would with the tool crib alone, so the plan does without it (`fallbackTools`). `Unmeasured`: the
-            plan’s reading of it would not measure, so nothing is known of it. Other values may be added.
+            plan’s reading of it would not measure, so nothing is known of it. `DependencyNotMet` (experimental): it waits
+            for material that nothing in play cuts in a setup running no later than its own, as a wall whose finish would
+            cut into that material does, so no plan lets it be cut. The setups the request states (`planSpec` or
+            `setupPlan`) run first, in the order stated, then any other setup gripping the initial stock, then the rest.
+            Other values may be added.
         owed (list[str]): The passes no tool of the plan meets — `Rough`, `Finish` or `Thread` — in that order. Empty
             where the tools meet every pass, or nothing is known of it (`Unmeasured`).
         rejections (list[str]): For `ToolsRefused`, why no tool was invented for those passes, each reason once: the

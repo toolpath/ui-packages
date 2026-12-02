@@ -91,6 +91,18 @@ export interface HoleFacts {
    */
   maxDrillDiameter: number
   /**
+   * Smallest drill included cone angle permitted to finish this hole's bottom, in degrees.
+   * @type {number}
+   * @memberof HoleFacts
+   */
+  minDrillFullConeDeg?: number
+  /**
+   * Largest drill included cone angle permitted to finish this hole's bottom, in degrees.
+   * @type {number}
+   * @memberof HoleFacts
+   */
+  maxDrillFullConeDeg?: number
+  /**
    * Largest end-mill diameter that can machine the hole, in mm.
    * @type {number}
    * @memberof HoleFacts
@@ -171,6 +183,10 @@ export function HoleFactsFromJSONTyped(json: any, ignoreDiscriminator: boolean):
     cd: CdDataFromJSON(json['cd']),
     minDrillDiameter: json['minDrillDiameter'] == null ? undefined : json['minDrillDiameter'],
     maxDrillDiameter: json['maxDrillDiameter'],
+    minDrillFullConeDeg:
+      json['minDrillFullConeDeg'] == null ? undefined : json['minDrillFullConeDeg'],
+    maxDrillFullConeDeg:
+      json['maxDrillFullConeDeg'] == null ? undefined : json['maxDrillFullConeDeg'],
     maxEndmillDiameter: json['maxEndmillDiameter'],
     filletRadius: json['filletRadius'],
     filletHeight: json['filletHeight'],
@@ -201,6 +217,8 @@ export function HoleFactsToJSONTyped(
     cd: CdDataToJSON(value['cd']),
     minDrillDiameter: value['minDrillDiameter'],
     maxDrillDiameter: value['maxDrillDiameter'],
+    minDrillFullConeDeg: value['minDrillFullConeDeg'],
+    maxDrillFullConeDeg: value['maxDrillFullConeDeg'],
     maxEndmillDiameter: value['maxEndmillDiameter'],
     filletRadius: value['filletRadius'],
     filletHeight: value['filletHeight'],

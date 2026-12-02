@@ -1,5 +1,90 @@
 # @toolpath/api
 
+## 0.28.0
+
+### Minor Changes
+
+- 9246a06: Regenerate the TypeScript SDK for Engine API 1.51.0.
+
+  ### Engine API 1.51.0
+
+  A hole's datasheet now states the cone angles a drill may have to finish its bottom, a Fusion tool
+  library's tools are held under the machine's spindle speed, and a vise's jaws reach 3 to 10 mm up
+  what they close on. This release moves the Engine API from tp-kernel 0.36.0 to 0.38.1, so parts,
+  plans and multi-body files can read differently.
+
+  **Uploads** (`POST /v1/parts`, `POST /v1/files`, `POST /v1/holders`):
+
+  - Experimental: a CATIA V4 model (`.model`) is read. `POST /v1/files` accepts a `filename` ending
+    in `.model`, which it refused, and each upload's `filename` description lists it.
+
+  **Part features** (`GET /v1/parts/{id}/features`):
+
+  - A hole's datasheet (`HoleFacts`) states `minDrillFullConeDeg` and `maxDrillFullConeDeg`, the
+    smallest and largest included cone angle, in degrees, of a drill that may finish the hole's
+    bottom. Both are optional: they are absent from the datasheets of parts analyzed before this
+    release.
+
+  **Plans** (`POST /v1/parts/{id}/plans`, `POST /v1/parts/{id}/toolpaths`,
+  `POST /v1/plans/{planId}/toolpaths`):
+
+  - Experimental: a Fusion tool library's tools are held under the machine's `maxRpm`, as synthesized
+    tools are, or under 15,000 rev/min where the request states none, and under a feed ceiling of
+    7,620 mm/min. A preset faster than either runs at the ceiling, its speed and feed brought down
+    together, so it keeps the chip it states. Presets used to run as stated, so a library with fast
+    presets now plans slower.
+  - In a vise (`workholding: syntheticVise`), the jaws reach 3 to 10 mm up whatever they close on:
+    from 3 mm, raised until they stop just under the part where it would stand beside them, and
+    never past half its height. They reached 5.35 mm. On the default grip stock the first setup's
+    jaws still stop just under the part; later setups, closed on the part, grip it higher where
+    nothing of it stands low beside the jaws and lower where something does, so plans held in a vise
+    can differ.
+  - Experimental: a plan issue's feature can state the cause `DependencyNotMet`: it waits for
+    material that nothing in play cuts in a setup running no later than its own, as a wall whose
+    finish would cut into that material does, so no plan lets it be cut.
+
+  **Kernel:** this release moves the Engine API from tp-kernel 0.36.0 to 0.38.1.
+
+  - A part's `preparationId` changes, as it does at each kernel release: a `planSpec` read before
+    this release, including one a plan stored and a recalculation carries, fails its job with
+    `stale_regions`, and the failed job is not charged. Analyze the part again and state the spec
+    afresh.
+  - A part's mesh is faceted from its exact geometry: it has other points and other triangles, fewer
+    on most parts, and what is measured off it moves slightly.
+  - The directions a part is analyzed along no longer turn on the last bits of its geometry: a face
+    normal or hole axis within 1e-9 rad of a world axis or plane is read as lying in it, and faces
+    whose normals agree within 0.1° are weighed together by their area. A part can gain or lose a
+    pair of directions, and the features along a renamed direction get new tags.
+  - Plans can differ from earlier releases': a plan weighs its choices by the time each pass is
+    expected to take with its leads and links, not its cutting alone; on a vacuum table, a setup that
+    cuts the part free can leave the stock standing beside it, roughing the outline by laps round
+    it, and later setups are planned without that stock; a pointed drill no longer finishes an
+    unthreaded flat-bottom blind hole, though it may still drill one first; and toolpaths are checked
+    against a new simulation of the stock, so they and their machining times can differ.
+  - Part reports can differ too: a three-dimensional surface's `cd.deviate` and `cd.limit` minimums
+    are the widest ball that reaches all of it within their tolerances, where that is wider than
+    `cd.ignore`'s, rather than repeating `cd.ignore`'s.
+  - A part whose bounding box along its file's axes does not fit within 2032 × 1270 × 762 mm
+    (80 × 50 × 30 in), in any order, fails its job with `unsupported:`.
+  - Multi-body files: a STEP file's bodies are listed in the order the file states its solids, so a
+    body's `index` can differ from a listing made before this release, and a `bodyIndex` given to
+    `POST /v1/parts` counts in the new order. Parasolid, STEP, IGES, Rhino, ACIS, SolidWorks, Solid
+    Edge and NX files are now read without a translator where they can be, so a curved body's
+    `boundingBox` can be slightly tighter. A STEP solid the file leaves unnamed, or names with
+    trailing whitespace or a character outside printable ASCII, is listed under the name the file
+    gives it, or with no `name`, where it is read without a translator; it used to take a
+    translator's name, as one that still comes through a translator does. A part or stock body
+    chosen from a file before this release is found again by its name and bounding box, at its
+    index or wherever exactly one body matches both; otherwise its job fails with `body_mismatch`. A
+    file is inspected once, so make the part again from a new upload of the file.
+  - A STEP solid with a face on an offset of a surface of revolution, which used to come in with the
+    wrong shape, is now refused where no reader takes it: inspecting its file, and any job reading a
+    body of that file, fails with `unsupported:`.
+  - CAM export (experimental): a pass's leads can include a ramp down onto its level along the cut.
+  - The descriptions of `CdData.terminalCornerRadius`, `SurfaceFacts.cd`,
+    `SurfaceFacts.bullnoseCurve`, `FusionToolLibrary`, and the `machine` of a plan request and of its
+    202 changed.
+
 ## 0.27.0
 
 ### Minor Changes

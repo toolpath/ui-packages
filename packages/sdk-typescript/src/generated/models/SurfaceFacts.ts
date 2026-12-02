@@ -104,13 +104,16 @@ export interface SurfaceFacts {
    */
   minCurvatureDiameterAt?: Vec3
   /**
-   * Clearance-diameter limits for tools reaching the surface.
+   * Clearance-diameter limits for tools reaching the surface. `ignore` is the widest tool of
+   * `bullnoseCurve`; a looser regime's minimum is the wider of the regime before it and the
+   * largest ball that reaches all of the surface within its allowance, so where it is wider
+   * than `ignore`'s it is a ball's.
    * @type {CdData}
    * @memberof SurfaceFacts
    */
   cd: CdData
   /**
-   * Geometry limits imposed by the surface shape itself.
+   * Geometry limits imposed by the surface shape itself, within the band's `atolIgnore`.
    * @type {BullnoseCurve}
    * @memberof SurfaceFacts
    */

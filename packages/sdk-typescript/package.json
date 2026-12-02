@@ -1,6 +1,6 @@
 {
   "name": "@toolpath/api",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "description": "TypeScript bindings and upload helper for the Toolpath Engine API",
   "license": "MIT",
   "engines": {
@@ -56,7 +56,7 @@
     "vitest": "4.1.10"
   },
   "toolpath": {
-    "openApiSha256": "06c542cc9632f8cac10dcdda29287d21d2a22a169a0ef9732d4f08def4501e43",
-    "openApiVersion": "1.50.0"
+    "openApiSha256": "2d40937f0e86d18237902da75f1b487a89542ee006c570db30d19622b5f9e39d",
+    "openApiVersion": "1.51.0"
   }
 }

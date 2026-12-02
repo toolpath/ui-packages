@@ -40,6 +40,10 @@ class HoleFacts:
         threading (Threading | Unset): A thread a hole or stud is to receive, and how it is to be cut.
         min_drill_diameter (float | Unset): Smallest drill diameter that leaves the hole within its permitted undersize,
             in mm.
+        min_drill_full_cone_deg (float | Unset): Smallest drill included cone angle permitted to finish this hole's
+            bottom, in degrees.
+        max_drill_full_cone_deg (float | Unset): Largest drill included cone angle permitted to finish this hole's
+            bottom, in degrees.
         top_center (Vec3 | Unset):
     """
 
@@ -56,6 +60,8 @@ class HoleFacts:
     max_spot_diameter: float | None
     threading: Threading | Unset = UNSET
     min_drill_diameter: float | Unset = UNSET
+    min_drill_full_cone_deg: float | Unset = UNSET
+    max_drill_full_cone_deg: float | Unset = UNSET
     top_center: Vec3 | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
@@ -88,6 +94,10 @@ class HoleFacts:
 
         min_drill_diameter = self.min_drill_diameter
 
+        min_drill_full_cone_deg = self.min_drill_full_cone_deg
+
+        max_drill_full_cone_deg = self.max_drill_full_cone_deg
+
         top_center: dict[str, Any] | Unset = UNSET
         if not isinstance(self.top_center, Unset):
             top_center = self.top_center.to_dict()
@@ -113,6 +123,10 @@ class HoleFacts:
             field_dict["threading"] = threading
         if min_drill_diameter is not UNSET:
             field_dict["minDrillDiameter"] = min_drill_diameter
+        if min_drill_full_cone_deg is not UNSET:
+            field_dict["minDrillFullConeDeg"] = min_drill_full_cone_deg
+        if max_drill_full_cone_deg is not UNSET:
+            field_dict["maxDrillFullConeDeg"] = max_drill_full_cone_deg
         if top_center is not UNSET:
             field_dict["topCenter"] = top_center
 
@@ -163,6 +177,10 @@ class HoleFacts:
 
         min_drill_diameter = d.pop("minDrillDiameter", UNSET)
 
+        min_drill_full_cone_deg = d.pop("minDrillFullConeDeg", UNSET)
+
+        max_drill_full_cone_deg = d.pop("maxDrillFullConeDeg", UNSET)
+
         _top_center = d.pop("topCenter", UNSET)
         top_center: Vec3 | Unset
         if isinstance(_top_center, Unset):
@@ -184,6 +202,8 @@ class HoleFacts:
             max_spot_diameter=max_spot_diameter,
             threading=threading,
             min_drill_diameter=min_drill_diameter,
+            min_drill_full_cone_deg=min_drill_full_cone_deg,
+            max_drill_full_cone_deg=max_drill_full_cone_deg,
             top_center=top_center,
         )
 

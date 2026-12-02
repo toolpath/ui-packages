@@ -60,11 +60,10 @@ class PartJobRequest:
             True, 'maxDiameter': 50.8}, 'metric': {'enabled': True, 'maxDiameter': 50}}}].
         machine (PartJobRequestMachine | Unset): The machine the part is quoted on: `name`, `maxRpm` (the spindle's top
             speed, rev/min) and `toolChangeSeconds`. Recorded with the plan and echoed back, and carried over by a
-            recalculation. `maxRpm` is applied: every synthesized tool is held under it, so machining times move for a
-            machine that states one; without it a default ceiling of 15000 rev/min applies. A Fusion tool library’s tools
-            are not held under it: they run as their presets state, and what those leave is priced under the default
-            ceiling. Tool changes are never included in machining times; `toolChangeSeconds` is for the caller to price
-            them. Omit for none. Example: {'name': 'Haas VF-2', 'maxRpm': 8100, 'toolChangeSeconds': 4.2}.
+            recalculation. `maxRpm` is applied: every tool is held under it, synthesized or a Fusion tool library’s, so
+            machining times move for a machine that states one; without it a default ceiling of 15000 rev/min applies. Tool
+            changes are never included in machining times; `toolChangeSeconds` is for the caller to price them. Omit for
+            none. Example: {'name': 'Haas VF-2', 'maxRpm': 8100, 'toolChangeSeconds': 4.2}.
         setup_plan (None | PartJobRequestSetupPlanType0 | Unset): The setup plan to extend: setups in machining order,
             each stated as one `orientations` entry — a setup machines from one direction — naming the features
             (`featureTag`, hex) to machine from its `direction`. A direction must be one of the part’s `candidateDirections`
@@ -127,12 +126,13 @@ class PartJobRequest:
         workholding (PartJobRequestWorkholding | Unset): How the part is held. `thinAir`, the default, holds it by
             nothing: the optimistic answer, since a fixture only ever takes reach away. `syntheticVise` holds it in a vise
             sized to whatever it closes on, its jaws along each setup’s y, so a jaw blocks the reach it would. The first
-            setup grips the initial stock, every later setup the part as cut; the jaws reach 5.35 mm up whatever they close
-            on, at most half its height. `vacuumTable` (experimental) holds it down on a vacuum table: the first setup lays
-            the initial stock on it, every later setup the part as cut. Nothing of it stands beside or above the part, so a
-            setup reaches what it would in thin air but for a feature whose bottom lies within 0.254 mm of the table, such
-            as a through hole or the outline with no stock left under the part, which is given no tool; the first setup
-            reaches those with stock left under the part (`oversizeZBottom`, `gripStock`), and every setup over a spoilboard
+            setup grips the initial stock, every later setup the part as cut; the jaws reach 3 to 10 mm up whatever they
+            close on: from 3 mm, raised until they stop just under the part where it would stand beside them, and never past
+            half its height. `vacuumTable` (experimental) holds it down on a vacuum table: the first setup lays the initial
+            stock on it, every later setup the part as cut. Nothing of it stands beside or above the part, so a setup
+            reaches what it would in thin air but for a feature whose bottom lies within 0.254 mm of the table, such as a
+            through hole or the outline with no stock left under the part, which is given no tool; the first setup reaches
+            those with stock left under the part (`oversizeZBottom`, `gripStock`), and every setup over a spoilboard
             (`spoilboardHeight`). A setup with next to no flat face lying on the table cannot be held, and the plan takes a
             setup more rather than machine there. Held either way, the planner chooses the first setup among the directions
             the stock can be gripped in. Fixed stock is gripped only in the directions the part fits it squared up in; where

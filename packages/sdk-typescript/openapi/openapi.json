@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Toolpath Engine API",
-    "version": "1.50.0",
+    "version": "1.51.0",
     "description": "Public REST API for Toolpath engine operations.\n\n**Waiting for a job.** Every operation that queues work answers `202` with a `jobId`.\nWait for it with **Stream job updates** (`GET /v1/jobs/{id}/events`), a server-sent event\nstream that sends the job at once, sends it again on every change, and closes after\nsending `succeeded` or `failed`. Both are final. An attempt exceeding its configured\ndeadline (default 300 seconds) fails without retry. Exhausted queue deliveries are\nrecovered by the worker from its DLQ, usually within a few minutes after the last\ndelivery with healthy consumers; outages delay recovery. A job still queued after\n24 hours fails. Read the result as soon as the stream sends `succeeded`, and report the `error`\nas soon as it sends `failed`. Do not wait by calling **Get a job** or a result endpoint in\na loop: a stream is one request however long the job runs, while a loop spends one request\nof the key’s rate limit on every call. In a browser, read the stream with `fetch` and an\nSSE parser: `EventSource` cannot send the `Authorization` header.\n\n**Experimental.** Machining plans and toolpath calculation — creating, listing, and reading\nplans, calculating toolpaths, and reading toolpath results and machining time — and\nmulti-body CAD files, under the `Files` tag, are experimental: available now but still\ngaining functionality; planned additions include plan constraints and specifying material and\nstock, among others. You can build against them today, but they may change substantially in a\nminor release — reshaped, renamed, or removed — where the rest of the API keeps breaking\nchanges for a major version, apart from small ones with no material effect on clients. Every\nbreaking change is listed in the release notes, so check them before upgrading. Plan and\ntoolpath operations are grouped under the `Plans` and `Toolpaths` tags; every experimental\noperation, field, and schema is marked `x-toolpath-experimental`.\n\n**Units.** All dimensional values — in parts and in feature details — are in\nmillimetres; all angles are in degrees. Each part response also states this in its `units` field.\n\n**Browser use.** CORS is per API key: a request only receives an\n`Access-Control-Allow-Origin` header when its `Origin` is in the allowlist configured on the\nkey used (set when creating or editing the key in the portal). A key with no allowed origins\nis server-to-server only. A Bearer API key placed in client-side JavaScript is readable by\nanyone — restrict its origins, prefer a key granted read access only (writes made with it\nare rejected with 403 `read_only_key`), or proxy requests through your own server.\n\n**Access and billing.** An API key is granted read and write access separately in each area\nof the API — the core API (uploads, part display, holders, and jobs), DFM (part analysis,\nfeature datasheets, and plans), and Quoting (toolpaths and machining time) — and that access\ncan be edited on an existing key in the portal. Every operation states its area in its\n`x-toolpath-product` field (`core`, `dfm`, or `quoting`) and whether the call is billed in\n`x-toolpath-metered`. Reads are free but still belong to their product: reading a plan needs\nDFM access, and reading toolpaths needs Quoting. `GET` reads; every other method writes. A key\nwith no access to the operation’s area is refused with 403 `product_mismatch`; one with read\naccess used for a write is refused with 403 `read_only_key`."
   },
   "tags": [
@@ -1964,7 +1964,7 @@
               }
             },
             "additionalProperties": false,
-            "description": "The machine the job was recorded against — the request’s, or null when it named none — and whose `maxRpm` its synthesized tools are held under."
+            "description": "The machine the job was recorded against — the request’s, or null when it named none — and whose `maxRpm` its tools are held under."
           },
           "setupPlan": {
             "type": [
@@ -2756,7 +2756,7 @@
           "toolLibraryId"
         ],
         "additionalProperties": false,
-        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nA shop’s own Fusion tool library, uploaded with **Upload a tool library** and named by `toolLibraryId`. Its milling tools run at the feeds and speeds of the presets `presets` names, and every purpose those leave is priced for the job’s material. The machine’s `maxRpm` holds none of them: a preset runs as stated, and what the presets leave is priced under the default ceiling of 15000 rev/min.",
+        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nA shop’s own Fusion tool library, uploaded with **Upload a tool library** and named by `toolLibraryId`. Its milling tools run at the feeds and speeds of the presets `presets` names, and every purpose those leave is priced for the job’s material. Every purpose is held under the machine’s `maxRpm`, as synthesized tools are (15000 rev/min where the job states none), and under a default feed ceiling of 7620 mm/min: a preset faster than either runs at the ceiling, its speed and feed brought down together, so it keeps the chip it states.",
         "x-toolpath-experimental": true
       },
       "PresetMap": {
@@ -3865,7 +3865,7 @@
               }
             },
             "additionalProperties": false,
-            "description": "The machine the part is quoted on: `name`, `maxRpm` (the spindle's top speed, rev/min) and `toolChangeSeconds`. Recorded with the plan and echoed back, and carried over by a recalculation. `maxRpm` is applied: every synthesized tool is held under it, so machining times move for a machine that states one; without it a default ceiling of 15000 rev/min applies. A Fusion tool library’s tools are not held under it: they run as their presets state, and what those leave is priced under the default ceiling. Tool changes are never included in machining times; `toolChangeSeconds` is for the caller to price them. Omit for none.",
+            "description": "The machine the part is quoted on: `name`, `maxRpm` (the spindle's top speed, rev/min) and `toolChangeSeconds`. Recorded with the plan and echoed back, and carried over by a recalculation. `maxRpm` is applied: every tool is held under it, synthesized or a Fusion tool library’s, so machining times move for a machine that states one; without it a default ceiling of 15000 rev/min applies. Tool changes are never included in machining times; `toolChangeSeconds` is for the caller to price them. Omit for none.",
             "example": {
               "name": "Haas VF-2",
               "maxRpm": 8100,
@@ -4114,7 +4114,7 @@
               "syntheticVise",
               "vacuumTable"
             ],
-            "description": "How the part is held. `thinAir`, the default, holds it by nothing: the optimistic answer, since a fixture only ever takes reach away. `syntheticVise` holds it in a vise sized to whatever it closes on, its jaws along each setup’s y, so a jaw blocks the reach it would. The first setup grips the initial stock, every later setup the part as cut; the jaws reach 5.35 mm up whatever they close on, at most half its height. `vacuumTable` (experimental) holds it down on a vacuum table: the first setup lays the initial stock on it, every later setup the part as cut. Nothing of it stands beside or above the part, so a setup reaches what it would in thin air but for a feature whose bottom lies within 0.254 mm of the table, such as a through hole or the outline with no stock left under the part, which is given no tool; the first setup reaches those with stock left under the part (`oversizeZBottom`, `gripStock`), and every setup over a spoilboard (`spoilboardHeight`). A setup with next to no flat face lying on the table cannot be held, and the plan takes a setup more rather than machine there. Held either way, the planner chooses the first setup among the directions the stock can be gripped in. Fixed stock is gripped only in the directions the part fits it squared up in; where it fits in none — or not in the direction a `setupPlan` or `planSpec` states its first setup in — the job fails, its `error` beginning `part_outside_initial_stock:` and naming each direction. With no first setup stated, a job whose initial stock the fixture can hold in none of those directions — round stock lying on a vacuum table, say — fails, its `error` beginning `unholdable_initial_stock:`; a stated first setup is planned all the same. A job the fixture holds in some such direction, but none of which has a first setup to plan, fails, its `error` beginning `invalid_argument: setup planning: no fixture on the initial stock holds a first setup`. A `setupPlan` or `planSpec` whose first setup cannot start fails as `refused_user_plan:` or `refused_plan_spec:`. Faces a jaw leaves out of reach are reported as the plan’s `issues`. Omit on **Calculate a plan’s toolpaths** to keep the plan’s.",
+            "description": "How the part is held. `thinAir`, the default, holds it by nothing: the optimistic answer, since a fixture only ever takes reach away. `syntheticVise` holds it in a vise sized to whatever it closes on, its jaws along each setup’s y, so a jaw blocks the reach it would. The first setup grips the initial stock, every later setup the part as cut; the jaws reach 3 to 10 mm up whatever they close on: from 3 mm, raised until they stop just under the part where it would stand beside them, and never past half its height. `vacuumTable` (experimental) holds it down on a vacuum table: the first setup lays the initial stock on it, every later setup the part as cut. Nothing of it stands beside or above the part, so a setup reaches what it would in thin air but for a feature whose bottom lies within 0.254 mm of the table, such as a through hole or the outline with no stock left under the part, which is given no tool; the first setup reaches those with stock left under the part (`oversizeZBottom`, `gripStock`), and every setup over a spoilboard (`spoilboardHeight`). A setup with next to no flat face lying on the table cannot be held, and the plan takes a setup more rather than machine there. Held either way, the planner chooses the first setup among the directions the stock can be gripped in. Fixed stock is gripped only in the directions the part fits it squared up in; where it fits in none — or not in the direction a `setupPlan` or `planSpec` states its first setup in — the job fails, its `error` beginning `part_outside_initial_stock:` and naming each direction. With no first setup stated, a job whose initial stock the fixture can hold in none of those directions — round stock lying on a vacuum table, say — fails, its `error` beginning `unholdable_initial_stock:`; a stated first setup is planned all the same. A job the fixture holds in some such direction, but none of which has a first setup to plan, fails, its `error` beginning `invalid_argument: setup planning: no fixture on the initial stock holds a first setup`. A `setupPlan` or `planSpec` whose first setup cannot start fails as `refused_user_plan:` or `refused_plan_spec:`. Faces a jaw leaves out of reach are reported as the plan’s `issues`. Omit on **Calculate a plan’s toolpaths** to keep the plan’s.",
             "example": "syntheticVise"
           },
           "spoilboardHeight": {
@@ -5359,7 +5359,7 @@
           },
           "cause": {
             "type": "string",
-            "description": "Why no setup machines it. `ToolsRefused`: no tool of the plan can cut it, so it was never offered to the planner. `Revoked`: it shares regions with a pocket-like feature of another direction, which must be machined as that pocket. `RefusesEveryTool`: its own measurement admits no tool at all. `MeasurementFailed`: its clearance measurement failed. `FallbackNotNeeded`: only a fallback tool cuts it, and other features machine every region it would with the tool crib alone, so the plan does without it (`fallbackTools`). `Unmeasured`: the plan’s reading of it would not measure, so nothing is known of it. Other values may be added."
+            "description": "Why no setup machines it. `ToolsRefused`: no tool of the plan can cut it, so it was never offered to the planner. `Revoked`: it shares regions with a pocket-like feature of another direction, which must be machined as that pocket. `RefusesEveryTool`: its own measurement admits no tool at all. `MeasurementFailed`: its clearance measurement failed. `FallbackNotNeeded`: only a fallback tool cuts it, and other features machine every region it would with the tool crib alone, so the plan does without it (`fallbackTools`). `Unmeasured`: the plan’s reading of it would not measure, so nothing is known of it. `DependencyNotMet` (experimental): it waits for material that nothing in play cuts in a setup running no later than its own, as a wall whose finish would cut into that material does, so no plan lets it be cut. The setups the request states (`planSpec` or `setupPlan`) run first, in the order stated, then any other setup gripping the initial stock, then the rest. Other values may be added."
           },
           "owed": {
             "type": "array",
@@ -6848,7 +6848,7 @@
           },
           "terminalCornerRadius": {
             "type": "number",
-            "description": "The corner radius a terminal tool must not exceed, in mm; absent where no corner radius\nis too large. On a surface that is where nothing bounds a ball; on every other kind,\nwhere no blend calls for a corner."
+            "description": "The corner radius a terminal tool must not exceed, in mm, but for a ball on a surface,\nwhich may carry up to half of `limit`'s minimum where that is wider than `ignore`'s;\nabsent where no corner radius is too large. On a surface that is where nothing bounds a\nball; on every other kind, where no blend calls for a corner."
           },
           "measurementFailed": {
             "type": "boolean",
@@ -7296,6 +7296,14 @@
             "type": "number",
             "description": "Largest drill diameter that leaves the hole within its permitted oversize, in mm."
           },
+          "minDrillFullConeDeg": {
+            "type": "number",
+            "description": "Smallest drill included cone angle permitted to finish this hole's bottom, in degrees."
+          },
+          "maxDrillFullConeDeg": {
+            "type": "number",
+            "description": "Largest drill included cone angle permitted to finish this hole's bottom, in degrees."
+          },
           "maxEndmillDiameter": {
             "type": "number",
             "description": "Largest end-mill diameter that can machine the hole, in mm."
@@ -7693,11 +7701,11 @@
           },
           "cd": {
             "$ref": "#/components/schemas/CdData",
-            "description": "Clearance-diameter limits for tools reaching the surface."
+            "description": "Clearance-diameter limits for tools reaching the surface. `ignore` is the widest tool of\n`bullnoseCurve`; a looser regime's minimum is the wider of the regime before it and the\nlargest ball that reaches all of the surface within its allowance, so where it is wider\nthan `ignore`'s it is a ball's."
           },
           "bullnoseCurve": {
             "$ref": "#/components/schemas/BullnoseCurve",
-            "description": "Geometry limits imposed by the surface shape itself."
+            "description": "Geometry limits imposed by the surface shape itself, within the band's `atolIgnore`."
           },
           "isUShapedFillet": {
             "type": "boolean",
@@ -8395,10 +8403,10 @@
               "minLength": 1,
               "maxLength": 255,
               "example": "part.step",
-              "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. Omitting it stores the upload as `.step`, which fails processing for any other format. The part returns it as its `filename`."
+              "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.model` (CATIA V4, experimental), `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. Omitting it stores the upload as `.step`, which fails processing for any other format. The part returns it as its `filename`."
             },
             "required": false,
-            "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. Omitting it stores the upload as `.step`, which fails processing for any other format. The part returns it as its `filename`.",
+            "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.model` (CATIA V4, experimental), `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. Omitting it stores the upload as `.step`, which fails processing for any other format. The part returns it as its `filename`.",
             "name": "filename",
             "in": "query"
           },
@@ -9121,10 +9129,10 @@
               "minLength": 1,
               "maxLength": 255,
               "example": "assembly.step",
-              "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. A name with no extension, or one no reader is chosen for, is refused."
+              "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.model` (CATIA V4, experimental), `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. A name with no extension, or one no reader is chosen for, is refused."
             },
             "required": true,
-            "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. A name with no extension, or one no reader is chosen for, is refused.",
+            "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.model` (CATIA V4, experimental), `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. A name with no extension, or one no reader is chosen for, is refused.",
             "name": "filename",
             "in": "query"
           }
@@ -10997,10 +11005,10 @@
               "minLength": 1,
               "maxLength": 255,
               "example": "holder.step",
-              "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. Omitting it stores the upload as `.step`, which fails processing for any other format."
+              "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.model` (CATIA V4, experimental), `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. Omitting it stores the upload as `.step`, which fails processing for any other format."
             },
             "required": false,
-            "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. Omitting it stores the upload as `.step`, which fails processing for any other format.",
+            "description": "Name of the CAD file you are about to upload. The extension selects the reader, so it must match the file you send: `.step`/`.stp`, `.x_t`/`.x_b`/`.xmt_txt`/`.xmt_bin`, `.sldprt`, `.catpart`, `.model` (CATIA V4, experimental), `.prt`, `.igs`/`.iges`, `.ipt`, `.par`, `.sat`/`.sab`, or `.3dm`. Omitting it stores the upload as `.step`, which fails processing for any other format.",
             "name": "filename",
             "in": "query"
           }

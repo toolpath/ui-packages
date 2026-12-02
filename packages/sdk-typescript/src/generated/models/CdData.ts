@@ -50,9 +50,10 @@ export interface CdData {
    */
   effectiveAdaptive: CdBounds
   /**
-   * The corner radius a terminal tool must not exceed, in mm; absent where no corner radius
-   * is too large. On a surface that is where nothing bounds a ball; on every other kind,
-   * where no blend calls for a corner.
+   * The corner radius a terminal tool must not exceed, in mm, but for a ball on a surface,
+   * which may carry up to half of `limit`'s minimum where that is wider than `ignore`'s;
+   * absent where no corner radius is too large. On a surface that is where nothing bounds a
+   * ball; on every other kind, where no blend calls for a corner.
    * @type {number}
    * @memberof CdData
    */

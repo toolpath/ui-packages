@@ -43,10 +43,11 @@ class CdData:
             unbounded, so `min` is absent only where `max` is. Both bounds are absent where nothing
             encloses the feature, as for a facing pass. Both are zero where no tool fits, and
             wherever `CdData.measurementFailed` is set.
-        terminal_corner_radius (float | Unset): The corner radius a terminal tool must not exceed, in mm; absent where
-            no corner radius
-            is too large. On a surface that is where nothing bounds a ball; on every other kind,
-            where no blend calls for a corner.
+        terminal_corner_radius (float | Unset): The corner radius a terminal tool must not exceed, in mm, but for a ball
+            on a surface,
+            which may carry up to half of `limit`'s minimum where that is wider than `ignore`'s;
+            absent where no corner radius is too large. On a surface that is where nothing bounds a
+            ball; on every other kind, where no blend calls for a corner.
         measurement_failed (bool | Unset): The clearance measurement was owed and failed, so every regime reads zero and
             no tool
             is offered on its strength. Never set on a hole, whose clearance is written down rather
