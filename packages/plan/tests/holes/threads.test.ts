@@ -9,6 +9,10 @@ import {
   statedThreadOf,
   tapDrill,
   statedThreadLookup,
+  holeFitOf,
+  sharpCrestOf,
+  threadRefusalOf,
+  tooNarrowFor,
   tooWideFor,
   type HoleThread,
 } from '../../src/holes/threads'
@@ -209,5 +213,55 @@ describe('tap drills and the threads a hole fits', () => {
   it('finds a hole wider than a thread’s major too wide for it', () => {
     expect(tooWideFor(9.093, catalogThread('ISO M2x0.4 6H Coarse')!.dimensions)).toBe(true)
     expect(tooWideFor(5, m6.dimensions)).toBe(false)
+  })
+
+  it('puts a hole thread’s sharp crest 1.732 pitches in from its smallest major, as the Engine does', () => {
+    // The Engine's refusal for 9/16-20 UNS over a 0.110" hole names "sharp crest 12.088".
+    const uns = catalogThread('ANSI 9/16-20 (UNS 2B)')!.dimensions
+    expect(sharpCrestOf(uns)).toBeCloseTo(12.088, 3)
+    expect(sharpCrestOf(m6.dimensions)).toBeCloseTo(6 - Math.sqrt(3), 6)
+  })
+
+  it('finds a hole narrower than a thread’s sharp crest too narrow for it, within the catalog’s rounding', () => {
+    const uns = catalogThread('ANSI 9/16-20 (UNS 2B)')!.dimensions
+    const m4 = catalogThread('ISO M4x0.7 6H Coarse')!.dimensions
+    expect(tooNarrowFor(2.794, uns)).toBe(true)
+    // M4×0.7's sharp crest is 2.788: a 0.110" hole just takes it.
+    expect(tooNarrowFor(2.794, m4)).toBe(false)
+    expect(tooNarrowFor(sharpCrestOf(m4) - 0.0005, m4)).toBe(false)
+    expect(tooNarrowFor(sharpCrestOf(m4) - 0.002, m4)).toBe(true)
+    expect(tooNarrowFor(6, m6.dimensions)).toBe(false)
+  })
+
+  it('says why a hole can’t take a thread: too wide, too narrow, or null for it fits', () => {
+    expect(holeFitOf(6.35, m6.dimensions)).toBe('tooWide')
+    expect(holeFitOf(2.794, catalogThread('ANSI 9/16-20 (UNS 2B)')!.dimensions)).toBe('tooNarrow')
+    expect(holeFitOf(5, m6.dimensions)).toBeNull()
+  })
+
+  it('reads the region and reason of a refused thread clause, and nothing of any other', () => {
+    expect(
+      threadRefusalOf(
+        'the plan spec: the thread stated over region 4 is refused: the sharp crest of an internal ' +
+          "thread cannot be wider than the wall it's stated over: sharp crest 12.088, wall 2.794",
+      ),
+    ).toEqual({
+      region: 4,
+      reason:
+        "the sharp crest of an internal thread cannot be wider than the wall it's stated over: " +
+        'sharp crest 12.088, wall 2.794',
+    })
+    expect(threadRefusalOf('the plan spec: regionThreading names region 4')).toBeNull()
+    expect(threadRefusalOf('setup 1: feature 0 reads as no feature')).toBeNull()
+  })
+
+  it('never offers a thread the hole can’t take among the closest', () => {
+    // 1 1/8-12 UNF's tap drill is within a tenth of 24.85 mm, but its sharp crest is wider.
+    expect(closestThreads(24.85).map((thread) => thread.label)).not.toContain('1 1/8-12 UNF')
+    for (let hole = 1; hole <= 40; hole += 0.05) {
+      for (const thread of closestThreads(hole)) {
+        expect(holeFitOf(hole, thread.dimensions)).toBeNull()
+      }
+    }
   })
 })

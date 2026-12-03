@@ -57,9 +57,56 @@ export const tapDrill = (
   process: ThreadProcess | null,
 ): number => basicDiameter - (percentage * threadPitch) / (process === 'formTap' ? 147.06 : 76.98)
 
+/**
+ * How far past a limit the Engine still takes a hole's wall: the catalog's rounding (tp-kernel's
+ * `withRegionThreading`: "each edge but a stud's root admits a wall past it"). Millimetres.
+ */
+const ROUNDING = 0.001
+
 /** Whether a hole drawn this wide leaves the thread nothing to cut: wider than its major. */
 export const tooWideFor = (holeDiameter: number, dimensions: ThreadDimensions): boolean =>
-  holeDiameter > dimensions.minMajorDiameter + 0.001
+  holeDiameter > dimensions.minMajorDiameter + ROUNDING
+
+/**
+ * Where a thread's flanks meet in a hole: its smallest major less the pitch over the tangent of
+ * half its 60° form (1.732 pitches). The narrowest wall the Engine cuts the thread over.
+ * Millimetres.
+ */
+export const sharpCrestOf = ({
+  minMajorDiameter,
+  threadPitch,
+}: Pick<ThreadDimensions, 'minMajorDiameter' | 'threadPitch'>): number =>
+  minMajorDiameter - threadPitch * Math.sqrt(3)
+
+/**
+ * Whether a hole drawn this narrow leaves the thread's form no room: narrower than its sharp crest.
+ * The Engine refuses the plan rather than open the hole up that far.
+ */
+export const tooNarrowFor = (holeDiameter: number, dimensions: ThreadDimensions): boolean =>
+  holeDiameter < sharpCrestOf(dimensions) - ROUNDING
+
+/** Why a hole can't take a thread, as the Engine refuses it; null where the thread fits. */
+export type HoleFit = 'tooWide' | 'tooNarrow' | null
+
+/** Whether a hole drawn this size takes the thread: too wide, too narrow, or null for it fits. */
+export const holeFitOf = (holeDiameter: number, dimensions: ThreadDimensions): HoleFit =>
+  tooWideFor(holeDiameter, dimensions)
+    ? 'tooWide'
+    : tooNarrowFor(holeDiameter, dimensions)
+      ? 'tooNarrow'
+      : null
+
+/** A refused plan spec's clause about a stated thread, as the Engine opens it. */
+const THREAD_REFUSAL = /^the plan spec: the thread stated over region (\d+) is refused:\s*(.*)$/s
+
+/**
+ * The region a refused plan spec's clause (`refusalClauses`) says a stated thread can't be cut over,
+ * and the Engine's reason as it wrote it; null for a clause about anything else.
+ */
+export const threadRefusalOf = (text: string): { region: number; reason: string } | null => {
+  const [, region, reason] = THREAD_REFUSAL.exec(text) ?? []
+  return region === undefined ? null : { region: Number(region), reason: reason ?? '' }
+}
 
 /** How far, as a share of the hole, a thread's tap drill may be from it and still be offered first. */
 const CLOSE_SHARE = 0.1
@@ -69,16 +116,20 @@ const coarse = (thread: CatalogThread): boolean =>
   thread.series === 'Coarse' || thread.series === 'UNC'
 
 /**
- * The threads a hole of this diameter fits best: those whose tap drill at the default % is within a
- * tenth of it, coarse ones first, each closest first — at most `limit`. The closest of all is always
- * among them, in the last place where the coarse ones would crowd it out: an 18.5 mm hole is drilled
- * for M20×1.5.
+ * The threads a hole of this diameter fits best: those it takes (`holeFitOf`) whose tap drill at the
+ * default % is within a tenth of it, coarse ones first, each closest first — at most `limit`. The
+ * closest of all is always among them, in the last place where the coarse ones would crowd it out:
+ * an 18.5 mm hole is drilled for M20×1.5.
  */
 export const closestThreads = (holeDiameter: number, limit = 3): Array<CatalogThread> => {
-  const close = THREAD_CATALOG.map((thread) => ({
-    thread,
-    off: Math.abs(tapDrill(thread.dimensions, defaultPercentage(null), null) - holeDiameter),
-  })).filter(({ off }) => off <= holeDiameter * CLOSE_SHARE)
+  const close = THREAD_CATALOG.filter(
+    (thread) => holeFitOf(holeDiameter, thread.dimensions) === null,
+  )
+    .map((thread) => ({
+      thread,
+      off: Math.abs(tapDrill(thread.dimensions, defaultPercentage(null), null) - holeDiameter),
+    }))
+    .filter(({ off }) => off <= holeDiameter * CLOSE_SHARE)
   const closest = close.reduce<(typeof close)[number] | undefined>(
     (best, each) => (best === undefined || each.off < best.off ? each : best),
     undefined,

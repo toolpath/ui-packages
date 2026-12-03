@@ -404,7 +404,9 @@ A group is a way of showing holes only; Toolpath is still sent each hole.
   `setThreads` draft action (`setThreadsEdit`), which also drops threads stated under another
   analysis (`staleThreadsOf`). `planSpecOf` sends them as `regionThreading` (`regionThreadingOf`).
   `parseThreads` reads them as stored or sent: a thread is its catalog name, with the catalog's
-  dimensions. `closestThreads`, `tapDrill`, `tooWideFor` and `defaultPercentage` help offer one.
+  dimensions. `closestThreads` (only threads the hole takes), `tapDrill`, `holeFitOf` (`tooWideFor`, or
+  `tooNarrowFor`: narrower than `sharpCrestOf`, where the thread's flanks meet) and
+  `defaultPercentage` help offer one.
 - **`FeatureBore.hole`**: give it to `featureSections` and a hole type's rows are sectioned by
   identical holes, smallest then shallowest, instead of by bore alone.
   `FeatureBore.apart` lists a hole apart from those identical to it, by its key: one a person took

@@ -1,5 +1,11 @@
 # @toolpath/plan
 
+## 1.8.0
+
+### Minor Changes
+
+- 754f455: `sharpCrestOf` (where a hole thread's flanks meet: its smallest major less 1.732 pitches), `tooNarrowFor` (a hole drawn narrower than that, which the Engine refuses) and `holeFitOf` (`'tooWide'`, `'tooNarrow'` or null for a hole that takes the thread), beside `tooWideFor`. `closestThreads` no longer offers a thread the hole can't take. `threadRefusalOf` reads the region and reason of a refused plan spec's thread clause.
+
 ## 1.7.0
 
 ### Minor Changes
