@@ -1,5 +1,42 @@
 # @toolpath/api
 
+## 0.28.1
+
+### Patch Changes
+
+- c10d319: Regenerate the TypeScript SDK for Engine API 1.51.1.
+
+  ### Engine API 1.51.1
+
+  A plan spec's setup can name a region the plan skips among its `exclusiveRegions`, and the rough
+  of an open pocket or face can start from the side. This release moves the Engine API from tp-kernel
+  0.38.1 to 0.39.0, so parts and plans can read differently. No field or shape changes: the
+  description of a plan spec setup's `exclusiveRegions` changes to say what a skipped region there
+  does.
+
+  **Plans** (`POST /v1/parts/{id}/plans`, `POST /v1/parts/{id}/toolpaths`,
+  `POST /v1/plans/{planId}/toolpaths`):
+
+  - Experimental: a `planSpec` setup's `exclusiveRegions` can name a region the plan skips, one in
+    `skippedRegions` or one the job's stock body leaves at size. The region stays skipped, and naming
+    it there changes nothing. Such a job used to fail, its `error` beginning `refused_plan_spec:` with
+    a clause such as `setup 1: holds region 20 exclusively, which the plan skips`.
+  - The rough of an open pocket or face can start from the side, in air past the stock in front of
+    it, where that stock is no more than three tool diameters deep. It used to ramp or helix in from
+    above wherever more than a tool and a half of stock stood there, so toolpaths, their machining
+    times and plans can differ.
+
+  **Kernel:** this release moves the Engine API from tp-kernel 0.38.1 to 0.39.0.
+
+  - A part's `preparationId` changes, as it does at each kernel release: a `planSpec` read before
+    this release, including one a plan stored and a recalculation carries, fails its job with
+    `stale_regions`, and the failed job is not charged. Analyze the part again and state the spec
+    afresh.
+  - A part analyzed after this release can be split into regions, and its walls grouped into
+    features, differently from an earlier analysis, so its regions, features and feature tags can
+    differ. Fixes to the simulated stock a pass is calculated on can move toolpaths too.
+  - The description of a plan spec setup's `exclusiveRegions` changed.
+
 ## 0.28.0
 
 ### Minor Changes

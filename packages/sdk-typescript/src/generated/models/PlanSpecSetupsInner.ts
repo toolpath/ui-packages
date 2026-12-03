@@ -37,7 +37,7 @@ export interface PlanSpecSetupsInner {
    */
   direction: PlanSpecSetupsInnerDirection
   /**
-   * Regions no other setup may machine. That is all they say: they do not make this setup machine them, and one no feature of the setup’s direction holds is refused, since the setup cannot reach it. A feature of another direction holding one is planned as what is left of it. Omit for none.
+   * Regions no other setup may machine. That is all they say: they do not make this setup machine them, and one no feature of the setup’s direction holds is refused, since the setup cannot reach it. A region the plan skips — in `skippedRegions`, or left at size by the job’s stock body — is the exception: it stays skipped, and naming it here changes nothing. A feature of another direction holding one is planned as what is left of it. Omit for none.
    * @type {Array<number>}
    * @memberof PlanSpecSetupsInner
    */

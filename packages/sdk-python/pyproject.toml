@@ -1,6 +1,6 @@
 [project]
 name = "toolpath"
-version = "0.28.0"
+version = "0.28.1"
 description = "Python bindings and upload helper for the Toolpath Engine API"
 authors = [{ name = "Toolpath" }]
 requires-python = ">=3.11"
@@ -31,5 +31,5 @@ line-length = 120
 select = ["F", "I", "UP"]
 
 [tool.toolpath]
-openapi-sha256 = "2d40937f0e86d18237902da75f1b487a89542ee006c570db30d19622b5f9e39d"
-openapi-version = "1.51.0"
+openapi-sha256 = "2f3c297ac8700ae3ecddfef561a611385ea68574b9819a7ee30e5b20c87f0d4f"
+openapi-version = "1.51.1"
