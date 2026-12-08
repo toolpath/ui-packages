@@ -1,5 +1,12 @@
 # @toolpath/viewer
 
+## 3.14.2
+
+### Patch Changes
+
+- 6c108c8: Dragging the viewer now turns the camera under React StrictMode (development).
+  `ExtendedCameraControls.attach` reconnects the pointer handling that `dispose` removes.
+
 ## 3.14.1
 
 ### Patch Changes

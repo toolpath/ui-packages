@@ -212,6 +212,9 @@ export class ExtendedCameraControls extends CameraControls {
    *
    * With no element there is nothing to listen on, so only the parts that are
    * not listeners happen: free orbit's up vector, and the scheme.
+   *
+   * {@link dispose} ends the base connection as well; attaching again restores
+   * it, so the same controls can be disposed and attached again on one canvas.
    */
   attach(): void {
     if (this.#attached) {
@@ -221,6 +224,9 @@ export class ExtendedCameraControls extends CameraControls {
     this.#attached = true
 
     if (this.#domElement) {
+      if (!this._domElement) {
+        this.connect(this.#domElement)
+      }
       this.#addListeners(this.#domElement)
     }
 

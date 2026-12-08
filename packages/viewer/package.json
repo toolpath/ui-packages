@@ -1,6 +1,6 @@
 {
   "name": "@toolpath/viewer",
-  "version": "3.14.1",
+  "version": "3.14.2",
   "description": "React Three Fiber viewer for Toolpath Engine part reports",
   "license": "MIT",
   "engines": {

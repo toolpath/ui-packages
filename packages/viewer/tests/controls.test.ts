@@ -234,6 +234,41 @@ const cameras = {
   },
 }
 
+describe('ExtendedCameraControls attached again after disposal', () => {
+  /** A left-button press on the element: the start of a drag. */
+  const pressOn = (element: TestElement) =>
+    element.dispatchEvent(
+      pointerEvent('pointerdown', {
+        pointerId: 1,
+        pointerType: 'mouse',
+        button: 0,
+        buttons: 1,
+        clientX: 300,
+        clientY: 200,
+      }),
+    )
+
+  it('turns the camera on a drag, as after React mounts, unmounts and mounts it again', () => {
+    const { controls, element } = createControls()
+
+    controls.dispose()
+    controls.attach()
+    pressOn(element)
+
+    expect(controls.currentAction).toBe(CameraControls.ACTION.ROTATE)
+    controls.dispose()
+  })
+
+  it('ignores a drag once disposed, until it is attached again', () => {
+    const { controls, element } = createControls()
+
+    controls.dispose()
+    pressOn(element)
+
+    expect(controls.currentAction).toBe(CameraControls.ACTION.NONE)
+  })
+})
+
 describe('ExtendedCameraControls without an element', () => {
   it('constructs, attaches and disposes with nothing to listen on', () => {
     const camera = cameras.orthographic()
