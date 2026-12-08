@@ -73,6 +73,12 @@ opening a report or a catalog.
 The vocabulary is `@toolpath/tool-support`'s `UnitSystem`, which is this
 package's one runtime dependency.
 
+## An API key's preview
+
+`apiKeyPreview(key)` is a Toolpath API key as Toolpath's Portal lists it: the
+first eleven characters, which are not secret, then four bullets
+(`tp_AbCdEfGh••••`). Show it where a person needs to see which key is in use.
+
 ## Where this came from
 
 `loadUnit`, `saveUnit` and `useUnit` shipped in `@toolpath/ui` 0.2.0 and 0.3.0.

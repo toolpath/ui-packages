@@ -35,6 +35,8 @@ export {
   useViewerToolbar,
 } from './viewer-toolbar-context.js'
 export type { ViewerToolbarControl, ViewerToolbarControls } from './viewer-toolbar-context.js'
+export { TOOLBAR_ICONS } from './toolbar-icon-shapes.js'
+export type { ToolbarIconName, ToolbarIconShape } from './toolbar-icon-shapes.js'
 export { Stock } from './stock.js'
 export type { StockProps, StockSource, StockAppearanceProps } from './stock.js'
 export { boxStockBounds, fixedBoxStockBounds } from './render/stock.js'

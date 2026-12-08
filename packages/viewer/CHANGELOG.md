@@ -1,5 +1,11 @@
 # @toolpath/viewer
 
+## 3.15.0
+
+### Minor Changes
+
+- 2309f92: Both builds export `TOOLBAR_ICONS` (with `ToolbarIconName` and `ToolbarIconShape`): the toolbar's icons as plain SVG drawing data, so a React Native app can draw the same icons with `react-native-svg`. The web toolbar draws its icons from it, unchanged.
+
 ## 3.14.2
 
 ### Patch Changes

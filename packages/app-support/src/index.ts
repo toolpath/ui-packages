@@ -15,4 +15,5 @@
  * runtime dependency and itself depends on nothing.
  */
 
+export { apiKeyPreview } from './api-key-preview.js'
 export { loadUnit, saveUnit } from './unit-preference.js'

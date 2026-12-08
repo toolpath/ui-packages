@@ -333,6 +333,7 @@ selection's, so faces you paint yourself can be isolated without the selection c
 | `CadCameraControls`          | Lower-level camera controls for custom R3F scenes. `Viewer` already installs them.                            |
 | `ViewerToolbar`              | DOM controls configured through `ViewerToolbarProvider`.                                                      |
 | `viewerToolGroups`           | The toolbar controls in groups, with labels, notes and icons, for `ToolDock`.                                 |
+| `TOOLBAR_ICONS`              | The toolbar's icons as SVG drawing data, to draw them elsewhere (`react-native-svg` on a phone, say).         |
 | `HoverCard`                  | Cursor-following DOM content for a pick.                                                                      |
 
 ### `<Viewer>`

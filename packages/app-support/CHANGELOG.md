@@ -1,5 +1,11 @@
 # @toolpath/app-support
 
+## 0.2.0
+
+### Minor Changes
+
+- 496084d: Add `apiKeyPreview`, which shows a Toolpath API key as Portal lists it: its first eleven characters, then four bullets (`tp_AbCdEfGh••••`).
+
 ## 0.1.9
 
 ### Patch Changes

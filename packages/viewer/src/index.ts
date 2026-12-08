@@ -38,6 +38,8 @@ export type {
   ViewerToolbarControlsProps,
   ViewerToolbarProps,
 } from './viewer-toolbar.js'
+export { TOOLBAR_ICONS } from './toolbar-icon-shapes.js'
+export type { ToolbarIconName, ToolbarIconShape } from './toolbar-icon-shapes.js'
 export { viewerToolGroups } from './viewer-tools.js'
 export type {
   ViewerTool,
