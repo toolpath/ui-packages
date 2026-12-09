@@ -173,7 +173,10 @@ export const describeRule = (rule: Rule, units: Units, vocabulary: RuleVocabular
   const subject = subjectLabel(rule.subject, vocabulary)
   if (!metric) return subject
   if (metric.quantity === 'presence') return `${subject}, ${metric.label}`
-  if (metric.quantity === 'flag') return `${subject} with ${metric.label}`
+  if (metric.quantity === 'flag') {
+    const joiner = metric.joiner ?? 'with'
+    return joiner ? `${subject} ${joiner} ${metric.label}` : `${subject} ${metric.label}`
+  }
   const shown = (value: number): string => formatMeasured(metric.quantity, value, units)
   if (rule.op === 'between') {
     const low = rule.minInclusive === false ? '<' : '≤'

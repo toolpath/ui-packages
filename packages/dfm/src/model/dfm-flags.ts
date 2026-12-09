@@ -1,12 +1,5 @@
-import { TYPE_SUBJECT } from './dfm-metrics.js'
-import {
-  breaks,
-  compareColors,
-  metricInfo,
-  worseUpward,
-  type DfmMetric,
-  type DfmRule,
-} from './dfm-rules.js'
+import { breaks, compareColors, worseUpward, type Rule } from '@toolpath/rules'
+import { TYPE_SUBJECT, metricInfo, type DfmMetric } from './dfm-metrics.js'
 import type { FeatureSheet, FeatureSheets } from './feature-sheet.js'
 import { featureLd, isDrilled, partTop, type DfmFeature } from './geometry.js'
 
@@ -29,7 +22,7 @@ export interface DfmSources {
 
 /** One rule a feature broke, with the figure that broke it. */
 export interface DfmHit {
-  rule: DfmRule
+  rule: Rule
   metric: DfmMetric
   /** What was measured, canonical. */
   value: number
@@ -37,20 +30,53 @@ export interface DfmHit {
   drilling?: boolean
 }
 
+/** Tool families that drill what they cut: drills (reamers and boring drills among them) and taps. */
+const DRILLING_FAMILIES: ReadonlySet<string> = new Set(['drill', 'tap'])
+
+/** Tool families that mill what they cut: end mills, face mills and keyseat cutters. */
+const MILLING_FAMILIES: ReadonlySet<string> = new Set([
+  'flatEndmill',
+  'bullNose',
+  'ballEndmill',
+  'faceMill',
+  'keyseat',
+])
+
 /**
- * Whether a feature is drilled and whether it is milled: a pointed hole is
- * drilled, and anything else — a flat-bottomed hole too — milled. See `isDrilled`.
+ * Whether a feature is drilled and whether it is milled. From the planned
+ * passes that cut it, where there are any (`toolFamilies`, as
+ * `@toolpath/rules`' `TOOL_RULES` names them): a drill or tap drills it, an
+ * end mill, face mill or keyseat cutter mills it, and a hole drilled then
+ * opened up by an end mill is both. A chamfer tool, countersink or corner
+ * rounder only breaks an edge, so it is neither. With no pass that drills or
+ * mills it, the tip angle decides: a pointed hole is drilled, anything else,
+ * a flat-bottomed hole too, milled (see `isDrilled`).
  */
-const howCut = (sheet: FeatureSheet | undefined): { drilled: boolean; milled: boolean } => {
-  const drilled = isDrilled(sheet)
-  return { drilled, milled: !drilled }
+const howCut = (
+  sheet: FeatureSheet | undefined,
+  toolFamilies: Iterable<string> | undefined,
+): { drilled: boolean; milled: boolean } => {
+  const families = [...(toolFamilies ?? [])]
+  const drilled = families.some((family) => DRILLING_FAMILIES.has(family))
+  const milled = families.some((family) => MILLING_FAMILIES.has(family))
+  if (drilled || milled) return { drilled, milled }
+  const pointed = isDrilled(sheet)
+  return { drilled: pointed, milled: !pointed }
 }
 
-/** Whether a feature is one a rule's subject names. */
-const featureIs = (
+/**
+ * Whether a feature is one a rule's subject names: `hole`, `pocket`, a
+ * feature type (`type:blind_hole`). `milled` and `drilled` read the families
+ * of the tools whose planned passes cut it, where an app has a plan to say
+ * (`toolFamilies`: `drill`, `tap`, `flatEndmill`, `bullNose`, `ballEndmill`,
+ * `faceMill`, `keyseat`, `chamfer`, `cornerRounding`); without one, the
+ * feature's tip angle.
+ */
+export const featureIs = (
   subject: string,
   featureType: string,
   sheet: FeatureSheet | undefined,
+  toolFamilies?: Iterable<string>,
 ): boolean => {
   const type = featureType.toLowerCase()
   const kind = sheet?.kind?.toLowerCase() ?? ''
@@ -63,9 +89,9 @@ const featureIs = (
     case 'any':
       return true
     case 'milled':
-      return howCut(sheet).milled
+      return howCut(sheet, toolFamilies).milled
     case 'drilled':
-      return howCut(sheet).drilled
+      return howCut(sheet, toolFamilies).drilled
     case 'hole':
       return type.includes('hole') || kind === 'hole'
     case 'threadedHole':
@@ -139,8 +165,12 @@ const TILT = 1e-6
 const isTilted = ({ x, y, z }: DfmFeature['machiningDirection']): boolean =>
   [x, y, z].filter((each) => Math.abs(each) > TILT).length > 1
 
-/** The figure a feature has for a metric, or null where nothing says. */
-const featureMeasure = (
+/**
+ * The figure a feature has for a measure of the feature vocabulary, or null
+ * where nothing says: read off its sheet, its datasheet or the report. An L/D
+ * says whether it is taken against a drill's bore.
+ */
+export const featureMeasure = (
   metric: DfmMetric,
   features: readonly DfmFeature[],
   feature: DfmFeature,
@@ -232,14 +262,14 @@ const featureHits = (
   features: readonly DfmFeature[],
   feature: DfmFeature,
   sources: DfmSources,
-  rules: readonly DfmRule[],
+  rules: readonly Rule[],
 ): DfmHit[] => {
   const sheet = sources.sheets[feature.tag.toLowerCase()]
   return rules.flatMap((rule) => {
     const info = metricInfo(rule.metric)
     if (!info || !featureIs(rule.subject, feature.featureType, sheet)) return []
     const measured = featureMeasure(info, features, feature, sources)
-    if (!measured || !breaks(rule, info.quantity, measured.value)) return []
+    if (!measured || !breaks(rule, info, measured.value)) return []
     return [{ rule, metric: info, ...measured }]
   })
 }
@@ -268,7 +298,7 @@ export const requiredTags = (features: readonly DfmFeature[]): Set<string> => {
 
 /** One rule and the features that break it. */
 export interface RuleResult {
-  rule: DfmRule
+  rule: Rule
   /** The required features' tags, as the report spells them: the worst first, the furthest past the rule. */
   tags: string[]
   /**
@@ -308,7 +338,7 @@ export const worstColor = (hits: readonly DfmHit[] | undefined): string | undefi
  * furthest past the rule — split into the required ones and the rest.
  */
 export const ruleResults = (
-  rules: readonly DfmRule[],
+  rules: readonly Rule[],
   features: readonly DfmFeature[],
   hitsByTag: ReadonlyMap<string, DfmHit[]>,
   required: ReadonlySet<string>,
@@ -496,7 +526,7 @@ export const withSurroundedFaces = (
 export const checkPart = (
   features: readonly DfmFeature[],
   sources: DfmSources,
-  rules: readonly DfmRule[],
+  rules: readonly Rule[],
 ): DfmCheck => {
   const required = requiredTags(features)
   const hitsByTag = new Map(

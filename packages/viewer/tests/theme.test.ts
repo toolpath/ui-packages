@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { RULE_COLORS } from '@toolpath/rules'
 import { oklab } from '../src/render/explode-paint.js'
 import { HOVER_COLORS } from '../src/render/measure.js'
 import {
@@ -43,8 +44,8 @@ const apart = (a: number, b: number): number => {
   return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2])
 }
 
-/** The DFM rules' default colours, and the plan view's critical and warning, as apps paint the part. */
-const DFM_COLORS = [0xe5484d, 0xf76b15, 0xffd60a, 0xea580c, 0xeab308]
+/** The DFM rules' ranked colours, not machined among them (rank 1), as apps paint the part. */
+const DFM_COLORS = RULE_COLORS.map((each) => Number.parseInt(each.value.slice(1), 16))
 
 describe('directionColor', () => {
   it('gives every direction its own colour before it wraps', () => {

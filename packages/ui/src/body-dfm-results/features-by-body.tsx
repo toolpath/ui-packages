@@ -1,18 +1,18 @@
 import type { ReactElement } from 'react'
-import { InfoIcon, WarningIcon } from '@phosphor-icons/react'
 import {
-  featureSeverities,
+  featureFlags,
   featuresByType,
   MILLING_RULES,
   type BodyDfmCheck,
   type BodyDfmSummary,
-  type DfmSeverity,
-  type RuleVocabulary,
+  type FeatureFlag,
+  type FeatureVocabulary,
 } from '@toolpath/dfm'
+import { compareColors, readColor, type Units } from '@toolpath/rules'
 import { cn } from '../common'
+import { Swatch } from '../dfm-rule-list/swatch'
 import { ScrollArea } from '../scroll-area'
 import { Caret, Dot, ROW, useOnUnmount, useOpenSet } from './rows'
-import { SeverityIcon } from './severity-icon'
 
 /** One feature as the Features tab lists it. */
 export interface BodyFeatureRow {
@@ -22,7 +22,8 @@ export interface BodyFeatureRow {
   label: string
   /** What it measures, as short phrases: `⌀ 6 mm`, `depth 12 mm`. */
   facts?: ReadonlyArray<string>
-  severity?: DfmSeverity | null
+  /** The rules it breaks, worst first. Empty or left out where it breaks none. */
+  flags?: ReadonlyArray<FeatureFlag>
 }
 
 /** A kind of feature on one body: `Holes`, in its colour on the model. */
@@ -41,46 +42,70 @@ export interface BodyFeatureFocus {
   tag: string | null
 }
 
-/** How many of `rows` break a rule, by severity, so a closed body or group says where its problems are. */
+/** What the flags of `rows` are spoken as: each worst rule's count and words, worst first. */
+const spoken = (rules: ReadonlyArray<FeatureFlag & { count: number }>): string =>
+  rules.map((rule) => `${rule.count} · ${rule.words}`).join('; ')
+
+/**
+ * How many of `rows` break a rule, so a closed body or group says where its
+ * problems are: a dot and a count for each colour, the worst first, each row
+ * counted once, under the worst rule it breaks. Read aloud, and on hover, as
+ * those rules' words and counts, never as a colour.
+ */
 const Flags = ({ rows }: { rows: ReadonlyArray<BodyFeatureRow> }) => {
-  const critical = rows.filter((row) => row.severity === 'critical').length
-  const warning = rows.filter((row) => row.severity === 'warning').length
+  const byRule = new Map<string, FeatureFlag & { count: number }>()
+  for (const row of rows) {
+    const [worst] = row.flags ?? []
+    if (!worst) {
+      continue
+    }
+    const color = readColor(worst.color) ?? worst.color
+    const key = JSON.stringify([color, worst.words])
+    const counted = byRule.get(key) ?? { color, words: worst.words, count: 0 }
+    counted.count += 1
+    byRule.set(key, counted)
+  }
+  // A stable sort: rules of one colour keep the order their rows come in.
+  const rules = [...byRule.values()].sort((a, b) => compareColors(a.color, b.color))
+  if (rules.length === 0) {
+    return null
+  }
+  const byColor = new Map<string, Array<FeatureFlag & { count: number }>>()
+  for (const rule of rules) {
+    byColor.set(rule.color, [...(byColor.get(rule.color) ?? []), rule])
+  }
   return (
     <>
-      {critical > 0 ? (
+      <span className="sr-only">Rules: {spoken(rules)}</span>
+      {[...byColor].map(([color, own]) => (
         <span
-          className="flex items-center gap-0.5 text-danger tabular-nums"
-          title={`${critical} breaking a critical rule`}
+          key={color}
+          aria-hidden
+          className="flex items-center gap-1 tabular-nums"
+          title={spoken(own)}
         >
-          <WarningIcon aria-hidden weight="fill" className="size-3.5" />
-          {critical}
-          <span className="sr-only"> breaking a critical rule</span>
+          <Swatch color={color} className="size-2.5" />
+          {own.reduce((sum, rule) => sum + rule.count, 0)}
         </span>
-      ) : null}
-      {warning > 0 ? (
-        <span
-          className="flex items-center gap-0.5 text-warning-darken tabular-nums dark:text-warning"
-          title={`${warning} breaking a rule`}
-        >
-          <InfoIcon aria-hidden weight="fill" className="size-3.5" />
-          {warning}
-          <span className="sr-only"> breaking a rule</span>
-        </span>
-      ) : null}
+      ))}
     </>
   )
 }
 
 /**
  * A ready body's features by type, where the application gives no groups of
- * its own: each type one group, each feature marked by the rules it breaks, as
+ * its own: each type one group, each feature with the rules it breaks, as
  * the Rules tab counts them. A body that is not ready has none.
  */
-const groupsByType = (body: BodyDfmCheck, vocabulary: RuleVocabulary): Array<BodyFeatureGroup> => {
+const groupsByType = (
+  body: BodyDfmCheck,
+  vocabulary: FeatureVocabulary,
+  units: Units,
+): Array<BodyFeatureGroup> => {
   if (body.status !== 'ready') {
     return []
   }
-  const severities = body.check ? featureSeverities(body.check) : new Map<string, DfmSeverity>()
+  const flags = body.check ? featureFlags(body.check, units, vocabulary) : new Map()
   return featuresByType(body.features).map(({ featureType, features }) => {
     const label = vocabulary.featureLabel(features[0]!).name
     return {
@@ -90,7 +115,7 @@ const groupsByType = (body: BodyDfmCheck, vocabulary: RuleVocabulary): Array<Bod
       rows: features.map((feature) => ({
         tag: feature.tag,
         label: `${vocabulary.featureLabel(feature).name} ${feature.number}`,
-        severity: severities.get(feature.tag.toLowerCase()) ?? null,
+        flags: flags.get(feature.tag.toLowerCase()) ?? [],
       })),
     }
   })
@@ -101,8 +126,10 @@ export interface FeaturesByBodyProps {
   /** Each body's groups, by id; by feature type where a body has none here. */
   featureGroups?: ReadonlyMap<string, ReadonlyArray<BodyFeatureGroup>>
   bodyColors?: ReadonlyMap<string, number>
-  /** How a feature is named; milling where left out. */
-  vocabulary?: RuleVocabulary
+  /** How a feature and the rules it breaks are named; milling where left out. */
+  vocabulary?: FeatureVocabulary
+  /** The units the rules it breaks are said in. */
+  units: Units
   onInspect: (bodyId: string, tag: string) => void
   /**
    * The body, group or feature the pointer is on; null once it leaves or the
@@ -121,6 +148,7 @@ export const FeaturesByBody = ({
   featureGroups,
   bodyColors,
   vocabulary = MILLING_RULES,
+  units,
   onInspect,
   onHoverFeatures,
 }: FeaturesByBodyProps): ReactElement => {
@@ -136,7 +164,7 @@ export const FeaturesByBody = ({
         {summary.bodies.map((body) => {
           const ready = body.status === 'ready'
           const groups = ready
-            ? (featureGroups?.get(body.id) ?? groupsByType(body, vocabulary)).filter(
+            ? (featureGroups?.get(body.id) ?? groupsByType(body, vocabulary, units)).filter(
                 (group) => group.rows.length > 0,
               )
             : []
@@ -231,8 +259,14 @@ export const FeaturesByBody = ({
                                     })
                                   }
                                 >
-                                  <span className="flex w-3.5 shrink-0 self-center [&_svg]:size-3.5">
-                                    <SeverityIcon severity={row.severity} />
+                                  <span className="flex w-3.5 shrink-0 justify-center self-center">
+                                    {row.flags?.[0] ? (
+                                      <Swatch
+                                        color={row.flags[0].color}
+                                        label={`Rules: ${row.flags.map((flag) => flag.words).join('; ')}`}
+                                        className="size-2.5"
+                                      />
+                                    ) : null}
                                   </span>
                                   <span className="font-medium text-gray-700 dark:text-zinc-200">
                                     {row.label}

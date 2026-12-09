@@ -1,6 +1,5 @@
-import { formatMeasured } from './dfm-rules.js'
+import { formatMeasured, takesNumber } from '@toolpath/rules'
 import type { DfmHit } from './dfm-flags.js'
-import { takesNumber } from './dfm-metrics.js'
 import type { Units } from './units.js'
 
 /*

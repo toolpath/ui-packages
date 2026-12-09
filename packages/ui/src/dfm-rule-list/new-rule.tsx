@@ -1,5 +1,5 @@
 import { useState, type FC, type ReactElement } from 'react'
-import { type RuleVocabulary, subjectChoices } from '@toolpath/dfm'
+import { type RuleVocabulary, subjectChoices } from '@toolpath/rules'
 import { Picker } from './picker'
 
 /**
@@ -7,10 +7,11 @@ import { Picker } from './picker'
  * rule — "Undercuts, any size" — and puts the cursor on its measure, to
  * narrow it or leave it flagging every one.
  */
-export const NewRule: FC<{ onAdd: (subject: string) => void; vocabulary: RuleVocabulary }> = ({
-  onAdd,
-  vocabulary,
-}): ReactElement => {
+export const NewRule: FC<{
+  onAdd: (subject: string) => void
+  vocabulary: RuleVocabulary
+  placeholder?: string
+}> = ({ onAdd, vocabulary, placeholder = '+ New Rule' }): ReactElement => {
   const [all, setAll] = useState(false)
   return (
     <li className="flex items-start gap-1.5 py-1 pr-1.5">
@@ -22,7 +23,7 @@ export const NewRule: FC<{ onAdd: (subject: string) => void; vocabulary: RuleVoc
       <p className="min-w-0 flex-1 text-sm leading-7">
         <Picker
           label="New rule"
-          placeholder="+ New Rule"
+          placeholder={placeholder}
           value=""
           choices={subjectChoices('any', all, vocabulary)}
           onChange={onAdd}

@@ -101,7 +101,7 @@ const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as
  * tests. `@toolpath/tool-support` is not one: the DFM views reach the
  * cutting-tool domain only through `@toolpath/dfm`.
  */
-const LOGIC_PACKAGES = ['@toolpath/dfm']
+const LOGIC_PACKAGES = ['@toolpath/dfm', '@toolpath/rules']
 
 /** A Toolpath sibling that is not on the allow-list. */
 const isForbiddenSibling = (spec: string): boolean =>

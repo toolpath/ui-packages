@@ -1,4 +1,5 @@
 import { MM_PER_INCH } from '@toolpath/tool-support'
+import type { RuleMetric, RuleSubject, RuleVocabulary } from '@toolpath/rules'
 import { directionLabel } from './direction-label.js'
 import { THREAD_KINDS } from './feature-sheet.js'
 import { featureTypeLabel, type DfmFeature } from './geometry.js'
@@ -13,29 +14,6 @@ import type { Units } from './units.js'
  * off the report itself, and "any size", which flags a type of feature
  * whatever its geometry.
  */
-
-/**
- * At or above, above, at or below, below, equal, not equal, or between —
- * equal meaning within half a percent, since figures are measured, and not
- * equal anything further off; between from a low end up to, not including, a
- * high one.
- */
-export type DfmOp = 'gte' | 'gt' | 'lte' | 'lt' | 'eq' | 'ne' | 'between'
-
-/**
- * How a figure is read and typed: a length (mm), an area (mm²), an angle
- * (degrees), a plain ratio, a count, a percentage, yes/no, or — for "any
- * size" — nothing at all.
- */
-export type DfmQuantity =
-  | 'length'
-  | 'area'
-  | 'angle'
-  | 'ratio'
-  | 'count'
-  | 'percent'
-  | 'flag'
-  | 'presence'
 
 /** A datasheet's `facts.kind`: which family of measurements the Engine took. */
 export type FactsKind =
@@ -54,19 +32,7 @@ export type FactsKind =
 /** A datasheet's `facts.kind`, milled or turned. */
 type AnyFactsKind = FactsKind | TurnedFactsKind
 
-export interface DfmMetric {
-  key: string
-  /** As the rule sentence reads it: "L/D", "depth below top". */
-  label: string
-  /** The heading it is listed under when choosing. */
-  group: string
-  quantity: DfmQuantity
-  /** Which way is worse, for a new rule: deep is bad (≥), a tiny corner is bad (≤). */
-  op: DfmOp
-  /** What a new rule starts at: millimetres and inches kept apart, so both read as round numbers. */
-  start: Record<Units, number>
-  /** What it means, in a few plain words. */
-  hint: string
+export interface DfmMetric extends RuleMetric {
   /** The kinds of datasheet that report it; every kind when left out. */
   kinds?: readonly AnyFactsKind[]
   /**
@@ -75,13 +41,7 @@ export interface DfmMetric {
    * measure worked out rather than read (see `dfm-flags.ts`).
    */
   path?: readonly string[]
-  /** Whether a rule may name a value below zero: a height, or a signed radius. */
-  signed?: true
 }
-
-/** Whether a rule on this measure compares a number: not a yes/no, nor "any size". */
-export const takesNumber = (metric: Pick<DfmMetric, 'quantity'>): boolean =>
-  metric.quantity !== 'flag' && metric.quantity !== 'presence'
 
 interface MetricSpec extends Omit<DfmMetric, 'start' | 'path'> {
   start: number | Record<Units, number>
@@ -91,6 +51,7 @@ interface MetricSpec extends Omit<DfmMetric, 'start' | 'path'> {
 export const define = ({ start, path, ...spec }: MetricSpec): DfmMetric => ({
   ...spec,
   start: typeof start === 'number' ? { mm: start, inch: start } : start,
+  ...(spec.tags === undefined && spec.kinds !== undefined ? { tags: spec.kinds } : {}),
   ...(path === undefined ? {} : { path: typeof path === 'string' ? [path] : path }),
 })
 
@@ -998,12 +959,7 @@ export const FEATURE_METRICS: readonly DfmMetric[] = [
 
 /* ---------- Subjects ---------- */
 
-export interface DfmSubject {
-  value: string
-  /** Plural, as the rule sentence starts: "Holes", "Undercut T-slots". */
-  label: string
-  /** "Groups" or "Feature types", for choosing. */
-  group: string
+export interface DfmSubject extends RuleSubject {
   /** The datasheet kinds its features report; every kind when left out. */
   kinds?: readonly AnyFactsKind[]
 }
@@ -1083,7 +1039,7 @@ export const FEATURE_SUBJECTS: readonly DfmSubject[] = [
     group: 'Feature types',
     kinds,
   })),
-]
+].map((subject) => (subject.kinds ? { ...subject, tags: subject.kinds } : subject))
 
 /*
  * The short lists: what a rule is most often about, and what it most often
@@ -1136,12 +1092,14 @@ const QUICK_METRICS: readonly string[] = [
 export type RuleProcess = 'milling' | 'turning'
 
 /**
- * Everything a set of rules can say, for one process: its measures, its
- * subjects, the short lists offered first, and how a feature that breaks a
- * rule is named in a list. Pure data, so the editor, the checker and the
- * rule-set file read milling and turning rules the same way.
+ * Everything a set of feature rules can say, for one process: a
+ * `@toolpath/rules` vocabulary whose measures and subjects name datasheet
+ * kinds, and how a feature that breaks a rule is named in a list. Pure data,
+ * so the editor, the checker and the rule-set file read milling and turning
+ * rules the same way.
  */
-export interface RuleVocabulary {
+export interface FeatureVocabulary extends RuleVocabulary {
+  target: 'feature'
   process: RuleProcess
   metrics: readonly DfmMetric[]
   subjects: readonly DfmSubject[]
@@ -1165,7 +1123,8 @@ export interface RuleVocabulary {
 }
 
 /** Milling rules: the measures and subjects above, which the Engine's milled features report. */
-export const MILLING_RULES: RuleVocabulary = {
+export const MILLING_RULES: FeatureVocabulary = {
+  target: 'feature',
   process: 'milling',
   metrics: FEATURE_METRICS,
   subjects: FEATURE_SUBJECTS,
@@ -1182,12 +1141,12 @@ export const MILLING_RULES: RuleVocabulary = {
 
 export const subjectInfo = (
   value: string,
-  vocabulary: RuleVocabulary = MILLING_RULES,
+  vocabulary: FeatureVocabulary = MILLING_RULES,
 ): DfmSubject | undefined => vocabulary.subjects.find((each) => each.value === value)
 
 export const metricInfo = (
   key: string,
-  vocabulary: RuleVocabulary = MILLING_RULES,
+  vocabulary: FeatureVocabulary = MILLING_RULES,
 ): DfmMetric | undefined => vocabulary.metrics.find((each) => each.key === key)
 
 /**
@@ -1196,7 +1155,7 @@ export const metricInfo = (
  */
 export const metricsForSubject = (
   subject: string,
-  vocabulary: RuleVocabulary = MILLING_RULES,
+  vocabulary: FeatureVocabulary = MILLING_RULES,
 ): readonly DfmMetric[] => {
   const kinds = subjectInfo(subject, vocabulary)?.kinds
   if (!kinds) return vocabulary.metrics

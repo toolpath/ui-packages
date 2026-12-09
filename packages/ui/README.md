@@ -177,48 +177,48 @@ their parts as properties, such as `Menu.Item`, rather than separate imports.
 The included TypeScript declarations describe the complete prop types for your
 installed version.
 
-| Export                                   | Use and notable API                                                                                                                                                               |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`                                 | Actions or links (`asLink` + `href`). `variant`, `size`, `shape`, `full`, `disabled`, `isLoading`.                                                                                |
-| `IconButton`                             | Icon-only actions, optionally `toggled` or with `IconButton.Indicator`.                                                                                                           |
-| `Input`                                  | Text, search, or numeric input; requires `id` and `name`. `onValueChange` receives a string, or `null` when a number input is cleared.                                            |
-| `DatePicker` / `DateTimePicker`          | Controlled dates or local date-times. `value`, `onValueChange`, `precision`, `hourCycle`, `min`, `max`, `size`, `variant`; canonical form submission.                             |
-| `DateRangePicker`                        | Controlled inclusive day range over two months. `value` (`{ from, to }`), `onValueChange`, `min`, `max`, `maxDays`, `size`, `variant`.                                            |
-| `TextArea`                               | Multiline text input.                                                                                                                                                             |
-| `QuantityInput`                          | Controlled number with increment/decrement buttons; `value`, `onValueChange`, `min`, `max`, `step`.                                                                               |
-| `Checkbox`, `Star`, `Pin`                | Controlled `checked`, required `name`, and `onChange(checked, { shiftKey })`. Checkbox also supports `indeterminate`.                                                             |
-| `Switch`                                 | Boolean control with `checked` and `onCheckedChange`.                                                                                                                             |
-| `Slider`                                 | Numeric control with `value` and `onValueChange`; the callback receives a number.                                                                                                 |
-| `Combobox`                               | Selection/search with required `items`; `Button`, `Trigger`, `Value`, `Input`, `Popover`, `List`, `Item`, `ItemIndicator`, `Empty`, `Group`, `GroupLabel`, `Icon`, `useCombobox`. |
-| `Menu`                                   | Dropdown or context menu (`context`); `Trigger`, `Popover`, `Item`, `Divider`, `Submenu`, `SubmenuTrigger`, `useMenu`.                                                            |
-| `Tooltip`                                | Wrap one element and supply `tip`; supports placement and delay props. Creates its own provider. Without a `tip` it stays closed, its child unmoved.                              |
-| `Dialog`                                 | Promise-based confirmations; `Provider`, `useDialog`, `Title`, `Message`, `Actions`, `Confirm`, `Dismiss`.                                                                        |
-| `Toast`                                  | Bottom-right feedback stack; `Provider`, `List`, `useToastManager`.                                                                                                               |
-| `Notification`                           | Top-center feedback stack; `Provider`, `List`, `useNotificationManager`.                                                                                                          |
-| `Tabs`                                   | Controlled navigation with `value` and `onValueChange`; `List`, `Tab`, `useTabs`. Render the selected content yourself.                                                           |
-| `Toggle`                                 | Controlled segmented choice with `value` and `onValueChange`; `Item`, `useToggle`. With exactly two items, activating either switches to the other value.                         |
-| `ToolDock`                               | Toolbar for many tools, `spread` (pins and All tools) or `grouped` (menus); `defaultLayout`, `LayoutToggle`. See below.                                                           |
-| `Table`                                  | Data table with a header element and row render function; sorting, selection, grouping, tree, and virtualization options. See below.                                              |
-| `EditableCell`, `useEditableGrid`        | Inline editing and grid navigation. The application parses/validates committed strings and persists changes.                                                                      |
-| `TreeGroup`, `TreeGuide`                 | Rows folded under a header, for lists that lay out their own rows. `label`, `expanded`, `onExpandedChange`; `Header`, `Toggle` (`disabledReason`), `Items`. See below.            |
-| `Panels`                                 | Resizable layout; `Group`, `Panel`, `Separator`, `Collapsed`, layout/ref hooks, and related types.                                                                                |
-| `ScrollArea`                             | Scrollable container; optional render function receives `{ hasOverflow }`. Give it a constrained size.                                                                            |
-| `Pagination`                             | One-based `page`, `onClick(page)`, and `pagination: { totalPages, perPage }`. The application fetches or slices the data.                                                         |
-| `Breadcrumbs`                            | Responsive trail with `Breadcrumbs.Item`; each item uses `to`, with optional `current` or `previous`.                                                                             |
-| `Link`, `LinkProvider`, `useLinkContext` | Styled anchors, with an optional application router adapter.                                                                                                                      |
-| `Callout`, `useDismissedCallouts`        | Anchored guidance with `Trigger` and `Content` (`closeLabel`); dismissal is remembered by `id` unless `rememberDismissed={false}`.                                                |
-| `HelpPopover`                            | A `?` button that opens a short explanation on hover, click, Enter or Space; `label`, `title`, `openOnHover`, `size`, `side`, `align`, `popupProps`. See below.                   |
-| `Tour`                                   | Controlled walk through on-screen controls, one anchored step at a time; `open`, `steps`, `step`, `onStepChange`, `onClose(reason)`, `labels`, `finalFocus`. See below.           |
-| `Alert`                                  | A message inside the page: `variant` (`info`, `warning`, `danger`, `success`), `title`, `icon`, `action`, `onDismiss`. See below.                                                 |
-| `EmptyState`                             | What an empty list or panel shows: `title`, `description`, `icon`, `action`, `headingLevel`, `size` (`page` or `compact`). See below.                                             |
-| `Badge`                                  | Compact label with `size` and `variant`.                                                                                                                                          |
-| `ProgressBar`                            | Numeric `progress` in the range 0–100, not 0–1.                                                                                                                                   |
-| `Card`                                   | Bordered content container.                                                                                                                                                       |
-| `Field`                                  | Settings-row layout with `title`, optional `description`/`content`, and a control as children. It does not create an input label.                                                 |
-| `PageHeader`                             | Page title with optional actions as children.                                                                                                                                     |
-| `Attribution`                            | Activity metadata composed with `Action`, `By`, and `At` (`date`, optional `hideTime`).                                                                                           |
-| `RuleList`, `FeaturePanel`, `ReachChart` | The DFM views over `@toolpath/dfm`, and their parts. See [DFM views](#dfm-views).                                                                                                 |
-| `cn`                                     | Merge conditional classes and conflicting Tailwind utilities.                                                                                                                     |
+| Export                                      | Use and notable API                                                                                                                                                               |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`                                    | Actions or links (`asLink` + `href`). `variant`, `size`, `shape`, `full`, `disabled`, `isLoading`.                                                                                |
+| `IconButton`                                | Icon-only actions, optionally `toggled` or with `IconButton.Indicator`.                                                                                                           |
+| `Input`                                     | Text, search, or numeric input; requires `id` and `name`. `onValueChange` receives a string, or `null` when a number input is cleared.                                            |
+| `DatePicker` / `DateTimePicker`             | Controlled dates or local date-times. `value`, `onValueChange`, `precision`, `hourCycle`, `min`, `max`, `size`, `variant`; canonical form submission.                             |
+| `DateRangePicker`                           | Controlled inclusive day range over two months. `value` (`{ from, to }`), `onValueChange`, `min`, `max`, `maxDays`, `size`, `variant`.                                            |
+| `TextArea`                                  | Multiline text input.                                                                                                                                                             |
+| `QuantityInput`                             | Controlled number with increment/decrement buttons; `value`, `onValueChange`, `min`, `max`, `step`.                                                                               |
+| `Checkbox`, `Star`, `Pin`                   | Controlled `checked`, required `name`, and `onChange(checked, { shiftKey })`. Checkbox also supports `indeterminate`.                                                             |
+| `Switch`                                    | Boolean control with `checked` and `onCheckedChange`.                                                                                                                             |
+| `Slider`                                    | Numeric control with `value` and `onValueChange`; the callback receives a number.                                                                                                 |
+| `Combobox`                                  | Selection/search with required `items`; `Button`, `Trigger`, `Value`, `Input`, `Popover`, `List`, `Item`, `ItemIndicator`, `Empty`, `Group`, `GroupLabel`, `Icon`, `useCombobox`. |
+| `Menu`                                      | Dropdown or context menu (`context`); `Trigger`, `Popover`, `Item`, `Divider`, `Submenu`, `SubmenuTrigger`, `useMenu`.                                                            |
+| `Tooltip`                                   | Wrap one element and supply `tip`; supports placement and delay props. Creates its own provider. Without a `tip` it stays closed, its child unmoved.                              |
+| `Dialog`                                    | Promise-based confirmations; `Provider`, `useDialog`, `Title`, `Message`, `Actions`, `Confirm`, `Dismiss`.                                                                        |
+| `Toast`                                     | Bottom-right feedback stack; `Provider`, `List`, `useToastManager`.                                                                                                               |
+| `Notification`                              | Top-center feedback stack; `Provider`, `List`, `useNotificationManager`.                                                                                                          |
+| `Tabs`                                      | Controlled navigation with `value` and `onValueChange`; `List`, `Tab`, `useTabs`. Render the selected content yourself.                                                           |
+| `Toggle`                                    | Controlled segmented choice with `value` and `onValueChange`; `Item`, `useToggle`. With exactly two items, activating either switches to the other value.                         |
+| `ToolDock`                                  | Toolbar for many tools, `spread` (pins and All tools) or `grouped` (menus); `defaultLayout`, `LayoutToggle`. See below.                                                           |
+| `Table`                                     | Data table with a header element and row render function; sorting, selection, grouping, tree, and virtualization options. See below.                                              |
+| `EditableCell`, `useEditableGrid`           | Inline editing and grid navigation. The application parses/validates committed strings and persists changes.                                                                      |
+| `TreeGroup`, `TreeGuide`                    | Rows folded under a header, for lists that lay out their own rows. `label`, `expanded`, `onExpandedChange`; `Header`, `Toggle` (`disabledReason`), `Items`. See below.            |
+| `Panels`                                    | Resizable layout; `Group`, `Panel`, `Separator`, `Collapsed`, layout/ref hooks, and related types.                                                                                |
+| `ScrollArea`                                | Scrollable container; optional render function receives `{ hasOverflow }`. Give it a constrained size.                                                                            |
+| `Pagination`                                | One-based `page`, `onClick(page)`, and `pagination: { totalPages, perPage }`. The application fetches or slices the data.                                                         |
+| `Breadcrumbs`                               | Responsive trail with `Breadcrumbs.Item`; each item uses `to`, with optional `current` or `previous`.                                                                             |
+| `Link`, `LinkProvider`, `useLinkContext`    | Styled anchors, with an optional application router adapter.                                                                                                                      |
+| `Callout`, `useDismissedCallouts`           | Anchored guidance with `Trigger` and `Content` (`closeLabel`); dismissal is remembered by `id` unless `rememberDismissed={false}`.                                                |
+| `HelpPopover`                               | A `?` button that opens a short explanation on hover, click, Enter or Space; `label`, `title`, `openOnHover`, `size`, `side`, `align`, `popupProps`. See below.                   |
+| `Tour`                                      | Controlled walk through on-screen controls, one anchored step at a time; `open`, `steps`, `step`, `onStepChange`, `onClose(reason)`, `labels`, `finalFocus`. See below.           |
+| `Alert`                                     | A message inside the page: `variant` (`info`, `warning`, `danger`, `success`), `title`, `icon`, `action`, `onDismiss`. See below.                                                 |
+| `EmptyState`                                | What an empty list or panel shows: `title`, `description`, `icon`, `action`, `headingLevel`, `size` (`page` or `compact`). See below.                                             |
+| `Badge`                                     | Compact label with `size` and `variant`.                                                                                                                                          |
+| `ProgressBar`                               | Numeric `progress` in the range 0–100, not 0–1.                                                                                                                                   |
+| `Card`                                      | Bordered content container.                                                                                                                                                       |
+| `Field`                                     | Settings-row layout with `title`, optional `description`/`content`, and a control as children. It does not create an input label.                                                 |
+| `PageHeader`                                | Page title with optional actions as children.                                                                                                                                     |
+| `Attribution`                               | Activity metadata composed with `Action`, `By`, and `At` (`date`, optional `hideTime`).                                                                                           |
+| `RulesEditor`, `FeaturePanel`, `ReachChart` | The DFM views over `@toolpath/dfm`, and their parts. See [DFM views](#dfm-views).                                                                                                 |
+| `cn`                                        | Merge conditional classes and conflicting Tailwind utilities.                                                                                                                     |
 
 Unit preference helpers live in
 [`@toolpath/app-support`](https://www.npmjs.com/package/@toolpath/app-support),
@@ -774,92 +774,108 @@ handling can tell them apart from its own dialogs.
 
 ## DFM views
 
-The DFM (design for manufacturing) views are here: the rule list, the reach
+The DFM (design for manufacturing) views are here: the rules editor, the reach
 chart and the feature panel. The rules and the checker they show are
 [`@toolpath/dfm`](https://www.npmjs.com/package/@toolpath/dfm), which has no
 React and no CSS; this package installs it. The theme above covers the views'
 classes, so they need no stylesheet of their own.
 
-### Rule list
+### Rules editor
 
-`RuleList` shows each rule written as the sentence it is — "Holes with L/D to
-top of part ≥ 8" — whose words are its fields, beside its colour and how many
-of a part's features break it. Under the list, Import and Export share a rule
-set as one JSON file. The rules are an input: the app keeps them and passes
-them in with the functions that change them.
+`RulesEditor` edits rules: a settings page, a dialog or a side panel. Each rule
+is a row with its colour, its sentence — "Holes with L/D to top of part ≥ 8",
+whose words are its fields — and a remove button. The rules are an input: the
+app keeps them and passes them in with `onChange`, which gets the whole list.
 
 ```tsx
-import { RuleList, type DfmRules } from '@toolpath/ui'
-import { checkPart, dfmFeatures } from '@toolpath/dfm'
+import { RulesEditor } from '@toolpath/ui'
+import { MILLING_RULES } from '@toolpath/dfm'
 
-const rules: DfmRules = { rules, add, update, remove, replace }
+;<RulesEditor
+  rules={rules}
+  onChange={setRules}
+  units="mm"
+  targets={[{ key: 'feature', label: 'Features', vocabulary: MILLING_RULES }]}
+  notes
+  fileActions
+  llmPrompt
+/>
+```
+
+- `targets` are the kinds of rule the editor holds, each with its
+  `@toolpath/rules` vocabulary (`MILLING_RULES`, `TURNING_RULES`, or tool and
+  operation vocabularies), as a section where there is more than one. A rule
+  belongs to the target named by its `target`, or by `targetOf`.
+- `palette` is the colours offered, in rank order: the standard palette where
+  left out. A rule compares with a value or a range, as its vocabulary allows.
+- `notes` adds a field to each rule for the shop's own words, which an app says
+  in place of the sentence wherever the rule is named (`ruleWords`). An empty
+  note shows the sentence, or `notes={(rule) => text}` the app's own, and a
+  pencil shows on hover and focus.
+- `renderLead` and `renderDetails` add the app's own fields to a rule (an on/off
+  switch, a material list) and `detailsInline` keeps them on the rule's row;
+  `createRule` gives a rule the editor makes those fields. `dimmed` greys a rule
+  out, `header` and `actions` add to the top and the footer — a way back to the
+  app's default rules, say — and `layout` is `panel` or `page`.
+- `fileActions` adds Import… and Export for a rule-set file of every kind shown
+  (an editor of one kind saves under its vocabulary's file name), and
+  `llmPrompt` a button that copies a prompt for an LLM to write a set the import
+  reads back. `CopyRulePrompt` is exported to place the same button elsewhere.
+- Arrow keys walk the rules from anywhere in the editor.
+
+#### Checking the rules against a part
+
+Give the editor a `part` and each rule of a feature target shows how many of the
+part's features break it, and opens to those features, identical holes gathered
+into one row. A rule nothing breaks sinks and dims. Choosing a feature inspects
+it, and pointing at one lets the app show it on the part.
+
+```tsx
+import { RulesEditor } from '@toolpath/ui'
+import { checkPart, dfmFeatures, MILLING_RULES } from '@toolpath/dfm'
 
 // From a part analysis: the Engine's report, and each feature's datasheet.
 const features = dfmFeatures(report.features)
-const check = checkPart(features, { sheets, datasheets, regionAreas }, rules.rules)
+const check = checkPart(features, { sheets, datasheets, regionAreas }, rules)
 
-<RuleList
+;<RulesEditor
   rules={rules}
-  check={check} // null while the part is still being analysed
-  features={features}
-  sheets={sheets}
+  onChange={setRules}
   units="mm"
-  selected={selectedTag}
-  selectedGroup={selectedGroup}
-  onInspect={(tag, group) => inspect(tag, group)}
-  onHover={(hovered) => highlight(hovered)}
+  targets={[{ key: 'feature', label: 'Features', vocabulary: MILLING_RULES }]}
+  part={{
+    check, // null while the part is still being analysed
+    features,
+    sheets,
+    selected: selectedTag,
+    selectedGroup,
+    onInspect: (tag, group) => inspect(tag, group),
+    onHover: (hovered) => highlight(hovered),
+  }}
 />
 ```
 
 `sheets` is each feature's measurements, built with `featureSheet` from its
 datasheet; `datasheets` is the datasheets as the API sent them, both by
-lower-cased feature tag; `regionAreas` is each face's area by region index.
+lower-cased feature tag; `regionAreas` is each face's area by region index. A
+new rule starts as "any size", flagging every feature of its type.
 
-Put `ruleListKeys` on the panel that holds the list, so the arrow keys walk the
-rules from anywhere in it.
-
-`actions` puts the app's own buttons at the end of the footer's row, after
-Import… and Export — a way back to the app's default rules, say, since neither
-package has any of its own. The list has no LLM button. An app that wants one
-adds it here, over `llmRulePrompt` from `@toolpath/dfm`:
+For turning rules, use `TURNING_RULES` as the vocabulary and the part's stretches
+as `features`, with `sheets: {}`:
 
 ```tsx
-import { Button, RuleList, type DfmRules, type RuleListProps } from '@toolpath/ui'
-import { llmRulePrompt } from '@toolpath/dfm'
-
-const copyPrompt = (rules: DfmRules) => navigator.clipboard.writeText(llmRulePrompt(rules.rules))
-
-export const Rules = ({ rules, ...props }: RuleListProps) => (
-  <RuleList
-    rules={rules}
-    {...props}
-    actions={
-      <Button variant="secondary" onClick={() => void copyPrompt(rules)}>
-        Copy LLM prompt
-      </Button>
-    }
-  />
-)
-```
-
-For turning rules, pass `vocabulary={TURNING_RULES}`:
-
-```tsx
-import { RuleList } from '@toolpath/ui'
 import { TURNING_RULES, checkTurnedPart, turnedStretches } from '@toolpath/dfm'
 
 // From a part analysis's `turning.features`.
 const stretches = turnedStretches(report.turning.features)
-const check = checkTurnedPart(stretches, rules.rules)
+const check = checkTurnedPart(stretches, rules)
 
-<RuleList
+;<RulesEditor
   rules={rules}
-  vocabulary={TURNING_RULES}
-  check={check}
-  features={stretches}
-  sheets={{}}
+  onChange={setRules}
   units="mm"
-  {...rest}
+  targets={[{ key: 'feature', label: 'Features', vocabulary: TURNING_RULES }]}
+  part={{ check, features: stretches, sheets: {}, ...rest }}
 />
 ```
 
@@ -945,8 +961,8 @@ A turned feature reads the same way: give `FeaturePanel`, `CandidateList` and
 both ends", "Machined from both ends" — with its considerations under
 "Turning considerations". Milling is the default.
 
-- **Rules broken** are `BrokenRule` rows: a colour, the rule's text, the figure
-  that broke it, and optionally the limit and a note on hover. `brokenRules`
+- **Rules broken** are `BrokenRule` rows: a colour, the rule in words (its note
+  where it has one, else its sentence), the figure that broke it, and optionally the limit and a note on hover. `brokenRules`
   builds them from `@toolpath/dfm`'s check; an app with a checker of its own
   builds them from its hits.
 - **Measurements** are `featureMeasurements` rows, each with how it was worked
@@ -973,13 +989,15 @@ both ends", "Machined from both ends" — with its considerations under
 
 `BodyDfmResults` displays a `combineBodyChecks` summary from `@toolpath/dfm`.
 Pass `tab="rules"` or `tab="features"`, `units`, and
-`onInspect(bodyId, featureTag)`. The Rules tab lists every rule as the rule list
+`onInspect(bodyId, featureTag)`. The Rules tab lists every rule as the rules editor
 does, with how many features break it in all bodies together, and opens into the
 bodies that break it and then their features. The Features tab lists each body
-with how many features of each kind it has and how many break a rule, and opens
-into its groups and then their features, each marked with `SeverityIcon`
-(`DfmSeverity` from `@toolpath/dfm`: critical where a rule in the critical red
-is broken). Pass `featureGroups` (each body's `BodyFeatureGroup`s, by id) for an
+with how many features of each kind it has and how many break a rule, as a dot
+and count per colour, the worst first, and opens into its groups and then their
+features, each marked with a dot in the worst colour it breaks. Every count and
+dot is read aloud as its rules' words and counts (`Rules: 2 · Needs the long
+drill`), never as a colour. A feature's `flags` are the rules it breaks, worst
+first, each its palette colour and `ruleWords`. Pass `featureGroups` (each body's `BodyFeatureGroup`s, by id) for an
 application's own kinds of feature, colours and measurements; a body without
 them is grouped by feature type. Pass `vocabulary` (`TURNING_RULES` for turned
 parts; milling by default) to name rules and features as the other DFM views do.

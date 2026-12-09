@@ -1,13 +1,56 @@
 import { describe, expect, it } from 'vitest'
-import { makeRule, withOp, type DfmRule } from '../../src/model/dfm-rules.js'
 import {
+  OPERATION_RULES,
   OP_TITLES,
+  TOOL_RULES,
   comparisonChoices,
-  oneSidedChoices,
+  makeRule,
   rangeEnd,
   rangeHighChoices,
   rangeLowChoices,
-} from '../../src/model/ops.js'
+  subjectChoices,
+  withOp,
+  type Rule,
+} from '../src/index.js'
+
+describe('subjectChoices', () => {
+  it('offers the short list, and more on asking', () => {
+    const choices = subjectChoices('any', false, TOOL_RULES)
+    expect(choices.groups).toHaveLength(1)
+    expect(choices.groups[0]!.choices.map((each) => each.value)).toEqual(TOOL_RULES.quickSubjects)
+    expect(choices.more).toBe('More…')
+  })
+
+  it('puts Milling tools and End mills first among tools', () => {
+    const [first] = subjectChoices('any', false, TOOL_RULES).groups
+    expect(first!.choices.slice(0, 3).map((each) => each.label)).toEqual([
+      'Any tool',
+      'Milling tools',
+      'End mills',
+    ])
+  })
+
+  it('adds the rule’s own subject when it is not on the short list', () => {
+    const [first] = subjectChoices('keyseat', false, TOOL_RULES).groups
+    expect(first!.choices.at(-1)).toEqual({ value: 'keyseat', label: 'Keyseat cutters' })
+  })
+
+  it('lists the rest under their groups’ headings once asked, each subject once', () => {
+    const choices = subjectChoices('any', true, OPERATION_RULES)
+    expect(choices.more).toBeUndefined()
+    const [first, ...rest] = choices.groups
+    expect(first!.heading).toBeUndefined()
+    expect(rest.map((group) => group.heading)).toEqual(['Kinds', 'As the plan names them'])
+    expect(rest[0]!.choices.map((each) => each.value)).toEqual([
+      'facing',
+      'threading',
+      'chamfering',
+    ])
+    const all = choices.groups.flatMap((group) => group.choices.map((each) => each.value))
+    expect(new Set(all).size).toBe(all.length)
+    expect([...all].sort()).toEqual(OPERATION_RULES.subjects.map((each) => each.value).sort())
+  })
+})
 
 const labels = (choices: ReturnType<typeof comparisonChoices>) =>
   choices.groups.map((group) => [group.heading, group.choices.map((choice) => choice.label)])
@@ -35,10 +78,6 @@ describe('the comparison pickers', () => {
     expect(labels(rangeLowChoices(wordy))[1]?.[1]).toContain('≥  at least')
     expect(labels(rangeHighChoices(wordy))[1]?.[1]).toContain('≠  not equal to')
     expect(labels(rangeLowChoices())[1]?.[1]).toContain('≥ at least')
-    expect(labels(rangeHighChoices())[1]).toEqual([
-      'One-sided',
-      oneSidedChoices().choices.map((c) => c.label),
-    ])
   })
 
   it('offers a range’s ends held either way, then the one-sided comparisons', () => {
@@ -52,10 +91,10 @@ describe('the comparison pickers', () => {
 })
 
 describe('leaving a range or holding its end', () => {
-  const range: DfmRule = withOp(makeRule('any', 'ld', 'mm'), 'between')
+  const range: Rule = withOp(makeRule(TOOL_RULES, 'any', 'ld', 'mm'), 'between')
 
   it('offers every one-sided comparison, marked apart from a range’s ends', () => {
-    const values = oneSidedChoices().choices.map((choice) => choice.value)
+    const values = rangeHighChoices().groups[1]!.choices.map((choice) => choice.value)
     expect(values).toHaveLength(6)
     expect(values.every((value) => value.startsWith('one:'))).toBe(true)
     expect(values).not.toContain('one:between')
@@ -67,8 +106,8 @@ describe('leaving a range or holding its end', () => {
   })
 
   it('holds an end the new way, and stays a range', () => {
-    const held = rangeEnd(range, 'gt', (op) => ({ lowOp: op as 'gt' }))
+    const held = rangeEnd(range, 'gt', (op) => ({ minInclusive: op !== 'gt' }))
     expect(held.op).toBe('between')
-    expect(held.lowOp).toBe('gt')
+    expect('minInclusive' in held ? held.minInclusive : undefined).toBe(false)
   })
 })

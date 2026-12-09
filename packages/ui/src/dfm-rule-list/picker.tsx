@@ -1,3 +1,4 @@
+import type { Choices } from '@toolpath/rules'
 import {
   Fragment,
   useEffect,
@@ -9,7 +10,6 @@ import {
   type ReactElement,
 } from 'react'
 import { CheckIcon } from '@phosphor-icons/react'
-import type { Choices } from '@toolpath/dfm'
 import { Menu } from '../menu'
 import { cn } from '../common'
 import { WORD } from './styles'

@@ -1,13 +1,6 @@
-import { TYPE_SUBJECT, subjectInfo } from './dfm-metrics.js'
+import { breaks, compareColors, worseUpward, type Rule } from '@toolpath/rules'
+import { TYPE_SUBJECT, metricInfo, subjectInfo, type DfmMetric } from './dfm-metrics.js'
 import { ruleResults, worstColor, type DfmCheck, type DfmHit } from './dfm-flags.js'
-import {
-  breaks,
-  compareColors,
-  metricInfo,
-  worseUpward,
-  type DfmMetric,
-  type DfmRule,
-} from './dfm-rules.js'
 import { dfmFeatures, type DfmFeature } from './geometry.js'
 import { ID_KINDS, TURNING_RULES } from './turning-metrics.js'
 
@@ -311,7 +304,7 @@ const stretchIs = (subject: string, stretch: TurnedStretch): boolean => {
  */
 const stretchHit = (
   stretch: TurnedStretch,
-  rule: DfmRule,
+  rule: Rule,
   metric: DfmMetric,
   ends: PartEnds | null,
 ): DfmHit | null => {
@@ -321,7 +314,7 @@ const stretchHit = (
   const values: number[] = []
   for (const copy of measured) {
     const value = copyMeasure(metric, copy, ends)
-    if (value === null || !breaks(rule, metric.quantity, value)) return null
+    if (value === null || !breaks(rule, metric, value)) return null
     values.push(value)
   }
   const value = worseUpward(rule, metric) ? Math.min(...values) : Math.max(...values)
@@ -336,7 +329,7 @@ const stretchHit = (
  */
 export const checkTurnedPart = (
   stretches: readonly TurnedStretch[],
-  rules: readonly DfmRule[],
+  rules: readonly Rule[],
 ): DfmCheck => {
   const ends = partEnds(stretches)
   const hitsByTag = new Map(

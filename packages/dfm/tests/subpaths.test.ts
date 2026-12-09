@@ -52,7 +52,7 @@ describe.each(['index.ts', 'model/index.ts'])('src/%s', (entry) => {
   const packages = packagesFrom(join(SRC, entry))
 
   it('reaches only the cutting-tool domain', () => {
-    expect([...packages].sort()).toEqual(['@toolpath/tool-support'])
+    expect([...packages].sort()).toEqual(['@toolpath/rules', '@toolpath/tool-support'])
   })
 })
 

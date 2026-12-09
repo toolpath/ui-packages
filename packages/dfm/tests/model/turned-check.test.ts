@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { RULE_COLORS, type DfmRule } from '../../src/model/dfm-rules.js'
+import { RULE_COLORS, type Rule } from '@toolpath/rules'
 import {
   checkTurnedPart,
   turnedStretches,
@@ -19,15 +19,17 @@ const SHAFT: TurnedReportFeature[] = JSON.parse(
   ),
 )
 
-const rule = (over: Partial<DfmRule>): DfmRule => ({
-  id: 'r',
-  subject: 'any',
-  metric: 'present',
-  op: 'gte',
-  value: 0,
-  color: YELLOW,
-  ...over,
-})
+const rule = (over: Partial<Rule>): Rule =>
+  ({
+    id: 'r',
+    target: 'feature',
+    subject: 'any',
+    metric: 'present',
+    op: 'gte',
+    value: 0,
+    color: YELLOW,
+    ...over,
+  }) as Rule
 
 const datasheet = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   zMin: 0,
@@ -53,7 +55,7 @@ const feature = (
 })
 
 /** The part checked, and the tags each rule caught. */
-const check = (features: readonly TurnedReportFeature[], rules: readonly DfmRule[]) => {
+const check = (features: readonly TurnedReportFeature[], rules: readonly Rule[]) => {
   const result = checkTurnedPart(turnedStretches(features), rules)
   return { result, tags: (id: string) => result.byRule.find((each) => each.rule.id === id)?.tags }
 }

@@ -107,6 +107,7 @@ const TOOL_METRICS: readonly RuleMetric[] = [
   defineMetric({
     key: 'outsideCrib',
     label: 'made outside the tool crib',
+    joiner: '',
     group: SOURCE,
     quantity: 'flag',
     op: 'gte',
@@ -116,6 +117,7 @@ const TOOL_METRICS: readonly RuleMetric[] = [
   defineMetric({
     key: 'fromLibrary',
     label: 'from the shop’s tool library',
+    joiner: '',
     group: SOURCE,
     quantity: 'flag',
     op: 'gte',
@@ -268,6 +270,7 @@ const OPERATION_METRICS: readonly RuleMetric[] = [
   defineMetric({
     key: 'tilted',
     label: 'a tilted setup',
+    joiner: 'on',
     group: WHAT,
     quantity: 'flag',
     op: 'gte',
@@ -460,6 +463,8 @@ export const OPERATION_RULES: RuleVocabulary = {
   quickSubjects: ['any', 'roughing', 'finishing', 'drilling'],
   quickMetrics: ['cutTime', 'stepdown', 'stepover', 'chipLoad'],
   fallbackMetric: OPERATION_METRICS[0]!,
+  // Plans report whole-part 3D roughing (once `Rough3d`, "Rough 3D") as `AdaptiveRough` now.
+  renamedSubjects: { Rough3d: 'AdaptiveRough' },
   fileName: 'dfm-operation-rules.json',
   prompt: OPERATION_PROMPT,
 }

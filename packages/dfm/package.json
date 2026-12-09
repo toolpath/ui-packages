@@ -1,7 +1,7 @@
 {
   "name": "@toolpath/dfm",
-  "version": "1.5.1",
-  "description": "Toolpath DFM rules: the rules, the part checker, and the rule-set file. Logic only; the views are in @toolpath/ui",
+  "version": "2.0.0",
+  "description": "Toolpath DFM: the feature vocabulary and the part checker, on @toolpath/rules. Logic only; the views are in @toolpath/ui",
   "license": "MIT",
   "engines": {
     "node": ">=20"
@@ -49,6 +49,7 @@
     "test:ci": "pnpm run test"
   },
   "dependencies": {
+    "@toolpath/rules": "workspace:^",
     "@toolpath/tool-support": "workspace:^"
   },
   "devDependencies": {

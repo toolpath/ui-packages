@@ -6,7 +6,9 @@ import {
   describeRule,
   formatMeasured,
   makeRule,
+  OPERATION_RULES,
   overshoot,
+  TOOL_RULES,
   ruleWords,
   withMetric,
   withOp,
@@ -173,6 +175,16 @@ describe('wording and formats', () => {
         VOCABULARY,
       ),
     ).toBe('Holes with 4 ≤ L/D < 8')
+  })
+
+  it('joins a yes/no measure to its subject as the measure says', () => {
+    const sentence = (vocabulary: RuleVocabulary, subject: string, metric: string): string =>
+      describeRule(makeRule(vocabulary, subject, metric, 'mm', { id: 'r1' }), 'mm', vocabulary)
+    expect(sentence(TOOL_RULES, 'any', 'outsideCrib')).toBe('Any tool made outside the tool crib')
+    expect(sentence(TOOL_RULES, 'any', 'fromLibrary')).toBe('Any tool from the shop’s tool library')
+    expect(sentence(OPERATION_RULES, 'AdaptiveRough', 'tilted')).toBe(
+      'Adaptive rough on a tilted setup',
+    )
   })
 
   it('uses the note in place of the sentence', () => {

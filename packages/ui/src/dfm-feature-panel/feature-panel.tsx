@@ -6,12 +6,7 @@ import { cn } from '../common'
 import { CandidateList, candidateListKeys, type CandidateRow } from './candidate-list'
 import { ComparisonTable } from './comparison-table'
 import { resolveLook, secondaryText, type FeaturePanelLook } from './look'
-import {
-  type ComparedFace,
-  type FoldStore,
-  type InspectedFaceData,
-  type RuleVocabulary,
-} from '@toolpath/dfm'
+import type { ComparedFace, FoldStore, InspectedFaceData, FeatureVocabulary } from '@toolpath/dfm'
 
 /** One face being inspected: `@toolpath/dfm`'s, with this panel's rows. */
 export interface InspectedFace extends InspectedFaceData {
@@ -39,7 +34,7 @@ export interface FeaturePanelProps {
   look?: FeaturePanelLook
   folds?: FoldStore
   /** How the candidates are named: milling where left out (see `FeatureDetails`). */
-  vocabulary?: RuleVocabulary
+  vocabulary?: FeatureVocabulary
   /** The active face's feature: its `<FeatureDetails>`. */
   children?: ReactNode
 }

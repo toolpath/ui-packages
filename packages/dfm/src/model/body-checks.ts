@@ -1,6 +1,8 @@
+import { compareColors, readColor, ruleWords, type Rule } from '@toolpath/rules'
 import type { DfmCheck, DfmHit } from './dfm-flags.js'
-import { CRITICAL_COLOR, type DfmRule } from './dfm-rules.js'
+import type { FeatureVocabulary } from './dfm-metrics.js'
 import type { DfmFeature } from './geometry.js'
+import type { Units } from './units.js'
 
 export interface BodyDfmCheck {
   id: string
@@ -21,7 +23,7 @@ export interface BodyDfmFeature {
 }
 
 export interface BodyDfmViolation extends BodyDfmFeature {
-  rule: DfmRule
+  rule: Rule
   hit: DfmHit | null
 }
 
@@ -35,39 +37,61 @@ export interface BodyDfmSummary {
   failed: number
   features: Array<BodyDfmFeature>
   violations: Array<BodyDfmViolation>
-  byRule: Array<{ rule: DfmRule; count: number }>
+  byRule: Array<{ rule: Rule; count: number }>
 }
 
-/** How badly a rule is broken: critical where its colour is the critical red, a warning otherwise. */
-export type DfmSeverity = 'warning' | 'critical'
-
 /**
- * A rule's severity. The colour is how much a rule matters (see
- * {@link CRITICAL_COLOR}): the critical red is critical and any other colour
- * a warning.
+ * Each required feature that breaks a rule, by lower-cased tag as
+ * `check.required` and `check.hitsByTag` spell it, with the worst colour of
+ * the rules it breaks: its palette id (`red`), the one earliest in the
+ * palette (`compareColors`) whatever the rules' order. A colour's place in
+ * the palette is its rank (`rankOf`), and `colorValue` gives its `#rrggbb`.
+ * A feature some other reading could stand in for is left out, as the Rules
+ * tab leaves it out of its counts.
  */
-export const ruleSeverity = (rule: DfmRule): DfmSeverity =>
-  rule.color.toLowerCase() === CRITICAL_COLOR ? 'critical' : 'warning'
-
-/**
- * The worst severity of each required feature that breaks a rule, by
- * lower-cased tag as `check.required` and `check.hitsByTag` spell it. A
- * feature that breaks a critical rule is critical whatever else it breaks.
- */
-export const featureSeverities = (check: DfmCheck): Map<string, DfmSeverity> => {
-  const severities = new Map<string, DfmSeverity>()
+export const featureColors = (check: DfmCheck): Map<string, string> => {
+  const colors = new Map<string, string>()
   for (const tag of check.required) {
-    const hits = check.hitsByTag.get(tag) ?? []
-    if (hits.length === 0) {
-      continue
+    const [worst] = [...(check.hitsByTag.get(tag) ?? [])]
+      .map((hit) => hit.rule.color)
+      .sort(compareColors)
+    if (worst !== undefined) {
+      colors.set(tag, readColor(worst) ?? worst)
     }
-    severities.set(
-      tag,
-      hits.some((hit) => ruleSeverity(hit.rule) === 'critical') ? 'critical' : 'warning',
-    )
   }
-  return severities
+  return colors
 }
+
+/** A rule a feature breaks, as a row says it: the rule's palette colour, and its words. */
+export interface FeatureFlag {
+  /** A palette id: `red`. */
+  readonly color: string
+  /** The rule's note where it has one, else its sentence (`ruleWords`). */
+  readonly words: string
+}
+
+/**
+ * The rules each required feature breaks, by lower-cased tag, worst first by
+ * the palette (`compareColors`): the features `featureColors` lists, each
+ * rule's colour and its words (`ruleWords`: its note, else its sentence) in
+ * the vocabulary its rules are in.
+ */
+export const featureFlags = (
+  check: DfmCheck,
+  units: Units,
+  vocabulary: FeatureVocabulary,
+): Map<string, Array<FeatureFlag>> =>
+  new Map(
+    [...featureColors(check).keys()].map((tag) => [
+      tag,
+      [...(check.hitsByTag.get(tag) ?? [])]
+        .sort((a, b) => compareColors(a.rule.color, b.rule.color))
+        .map(({ rule }) => ({
+          color: readColor(rule.color) ?? rule.color,
+          words: ruleWords(rule, units, vocabulary),
+        })),
+    ]),
+  )
 
 /** Features grouped by their type, the types in the order they first appear. */
 export const featuresByType = (
@@ -125,7 +149,7 @@ export const bodiesByRule = (
  */
 export const combineBodyChecks = (
   bodies: ReadonlyArray<BodyDfmCheck>,
-  rules: ReadonlyArray<DfmRule>,
+  rules: ReadonlyArray<Rule>,
 ): BodyDfmSummary => {
   if (new Set(bodies.map((body) => body.id)).size !== bodies.length) {
     throw new Error('Body ids must be unique.')

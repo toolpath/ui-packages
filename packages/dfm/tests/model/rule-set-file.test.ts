@@ -1,195 +1,331 @@
 import { describe, expect, it } from 'vitest'
-import { FEATURE_METRICS, FEATURE_SUBJECTS } from '../../src/model/dfm-metrics.js'
-import type { DfmRule } from '../../src/model/dfm-rules.js'
 import {
   FILE_KIND,
-  importError,
-  importNote,
   llmRulePrompt,
   parseRuleSetFile,
   serializeRuleSet,
-} from '../../src/model/rule-set-file.js'
+  type Rule,
+} from '@toolpath/rules'
+import { metricInfo, MILLING_RULES } from '../../src/model/dfm-metrics.js'
 import { TURNING_RULES } from '../../src/model/turning-metrics.js'
 
-const first: DfmRule = {
-  id: 'a',
-  subject: 'hole',
-  metric: 'ld',
-  op: 'gte',
-  value: 8,
-  color: '#ffd60a',
-}
-const rules: DfmRule[] = [
-  first,
+/*
+ * Feature rules in `@toolpath/rules`' rule-set file, and the file across the
+ * released CAD Viewer 1.2.0 both ways (spec D-34): a file written now imports
+ * its plain feature rules there, and a file it wrote reads here.
+ */
+
+const rules: Rule[] = [
+  {
+    id: 'a',
+    target: 'feature',
+    subject: 'hole',
+    metric: 'ld',
+    op: 'gte',
+    value: 8,
+    color: 'yellow',
+    note: 'Needs the long drill',
+  },
   {
     id: 'b',
+    target: 'feature',
     subject: 'milled',
-    metric: 'featureLd',
+    metric: 'ld',
     op: 'between',
-    value: 4,
+    min: 4,
     max: 8,
-    lowOp: 'gte',
-    highOp: 'lt',
-    color: '#f76b15',
+    minInclusive: true,
+    maxInclusive: false,
+    color: 'orange',
   },
 ]
 
-describe('the rule-set file', () => {
-  it('round-trips, with its name and kind', () => {
-    const text = serializeRuleSet(rules, { name: 'Shop A' })
-    const file = JSON.parse(text)
-    expect(file).toMatchObject({ kind: FILE_KIND, version: 1, units: 'mm', name: 'Shop A' })
-    const read = parseRuleSetFile(text)
-    expect(read).toMatchObject({ rules, skipped: 0, name: 'Shop A' })
-  })
+/*
+ * CAD Viewer 1.2.0's file reader, copied from its released bundle (the
+ * import's `parseRuleSetFile` and the `parseRules` it calls), with the
+ * subjects and measures it knew. Every measure it knew is still in `MILLING_RULES`, with the
+ * same quantity and sign, so a measure's kind is read from there. It ignores
+ * `kind`, `version`, `target`, `note` and fields it does not know. Left out:
+ * its random fresh ids, and its mapping of an older palette's hex onto its
+ * own, which only changes colours this test does not compare.
+ */
+const RELEASED_SUBJECTS = [
+  ...['any', 'milled', 'drilled', 'hole', 'threadedHole', 'pocket', 'slot', 'undercut', 'boss'],
+  ...['countersink', 'profile', 'contour', 'wall', 'face', 'fillet', 'chamfer'],
+  ...[
+    'through_hole',
+    'blind_hole',
+    'filleted_blind_hole',
+    'tapered_through_hole',
+    'threaded_through_hole',
+    'threaded_blind_hole',
+    'synthetic_hole',
+    'thread',
+    'sink',
+    'back_sink',
+    'pocket',
+    'open_pocket',
+    'through_pocket',
+    'filleted_pocket',
+    'filleted_open_pocket',
+    'boss',
+    'filleted_boss',
+    'wall',
+    'face',
+    'slanted_face',
+    'profile',
+    'chamfer',
+    'back_chamfer',
+    'fillet',
+    'inner_fillet',
+    'outer_fillet',
+    'contour_surface',
+    'u_slot',
+    'undercut_wall',
+    'undercut_tslot',
+    'undercut_filleted_tslot',
+    'undercut_dovetail',
+    'undercut_filleted_dovetail',
+  ].map((kind) => `type:${kind}`),
+]
+const RELEASED_METRICS = [
+  ...['present', 'ld', 'featureLd', 'depthBelowTop', 'featureDepth', 'faceCount', 'zMin', 'zMax'],
+  ...['extendedZMin', 'extendedZMax', 'reachHeight', 'maxTool', 'cornerRadius'],
+  ...['maxToolSomewhere', 'maxToolDeviate', 'maxToolAdaptive', 'terminalCornerRadius'],
+  ...['maxBottomDiameter', 'pinchPoints', 'pinchDiameter', 'sharpCorner', 'noToolFits', 'tilted'],
+  ...['surfaceArea', 'projectedFloorArea', 'projectedWallArea', 'floorArea', 'wallArea'],
+  ...['filletArea', 'chamferArea', 'contourArea', 'hasFloor', 'hasWall', 'axialStock'],
+  ...['radialStock', 'tolIgnore', 'tolDeviate', 'tolMax', 'passLength', 'diameter', 'coneAngle'],
+  ...['counterbore', 'maxSpot', 'minDrill', 'maxDrill', 'maxEndmill', 'floorFillet'],
+  ...['filletHeight', 'threaded', 'threadPitch', 'threadDiameter', 'threadMinorMin'],
+  ...['threadMinorMax', 'threadMajorMin', 'threadPercentage', 'chamferAngle', 'chamferSlant'],
+  ...['chamferRoom', 'openPocketEdge', 'countersink', 'countersinkOuter', 'countersinkInner'],
+  ...['topFace', 'facing', 'modifiedProfile', 'surfaceRadius', 'maxStepdown', 'cuspHeight'],
+  ...['surfaceSharpCorner', 'ballOnly', 'fitCornerRadius', 'fitToolDiameter', 'fitToolBottom'],
+  ...['undercutDepth', 'maxEntry', 'closedSlot', 'externalUndercut', 'taper', 'floorWidth'],
+  ...['topOpening', 'bottomOpening', 'invalidDovetail'],
+]
+const RELEASED_OPS = ['gte', 'gt', 'lte', 'lt', 'eq', 'ne', 'between']
+const RELEASED_COLOR = /^#[0-9a-f]{6}$/i
 
-  it('accepts a bare array, which an LLM may well hand back', () => {
-    const read = parseRuleSetFile(JSON.stringify(rules))
-    expect('rules' in read && read.rules.length).toBe(2)
-  })
+const releasedMetric = (key: string) =>
+  RELEASED_METRICS.includes(key) ? metricInfo(key, MILLING_RULES) : undefined
 
-  it('refuses a file whose lengths are not in millimetres, rather than read them as millimetres', () => {
-    const inches = JSON.stringify({ kind: FILE_KIND, version: 1, units: 'inch', rules })
-    expect(parseRuleSetFile(inches)).toEqual({
-      error: 'Its lengths are in "inch"; only "mm" can be read.',
+const releasedValue = (value: unknown, metric: { signed?: true; quantity: string }): boolean =>
+  typeof value === 'number' &&
+  Number.isFinite(value) &&
+  (value >= 0 || metric.signed === true) &&
+  (metric.quantity !== 'count' || Number.isInteger(value))
+
+const releasedRule = (raw: unknown): Record<string, unknown> | null => {
+  if (!raw || typeof raw !== 'object') return null
+  const { id, subject, metric, op, value, max, lowOp, highOp, color } = raw as Record<
+    string,
+    unknown
+  >
+  const info = typeof metric === 'string' ? releasedMetric(metric) : undefined
+  const valid =
+    typeof id === 'string' &&
+    typeof subject === 'string' &&
+    RELEASED_SUBJECTS.includes(subject) &&
+    info !== undefined &&
+    RELEASED_OPS.includes(op as string) &&
+    releasedValue(value, info) &&
+    (op !== 'between' || releasedValue(max, info)) &&
+    typeof color === 'string' &&
+    RELEASED_COLOR.test(color)
+  if (!valid) return null
+  const range =
+    op === 'between'
+      ? {
+          max,
+          ...(lowOp === 'gte' || lowOp === 'gt' ? { lowOp } : {}),
+          ...(highOp === 'lt' || highOp === 'lte' ? { highOp } : {}),
+        }
+      : {}
+  return { id, subject, metric, op, value, ...range, color: (color as string).toLowerCase() }
+}
+
+const releasedImport = (
+  text: string,
+): { rules: Array<Record<string, unknown>>; skipped: number } | { error: string } => {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    return { error: 'This is not JSON.' }
+  }
+  const wrapper = raw as Record<string, unknown>
+  const list = Array.isArray(raw) ? raw : Array.isArray(wrapper?.rules) ? wrapper.rules : null
+  if (!list) return { error: 'No rules in it: expected an object with a "rules" list.' }
+  const units = Array.isArray(raw) ? undefined : wrapper.units
+  if (units !== undefined && units !== 'mm') return { error: `Its lengths are in ${units}` }
+  // A missing or repeated id gets a fresh one before the rules are read.
+  const seen = new Set<unknown>()
+  const withIds = (list as unknown[]).map((entry, at): unknown => {
+    if (typeof entry !== 'object' || entry === null) return entry
+    const { id } = entry as Record<string, unknown>
+    const kept = typeof id === 'string' && !seen.has(id) ? id : `fresh-${at}`
+    seen.add(kept)
+    return { ...entry, id: kept }
+  })
+  const read = withIds.flatMap((each) => {
+    const rule = releasedRule(each)
+    return rule ? [rule] : []
+  })
+  if (read.length === 0) return { error: 'None of its rules could be read.' }
+  return { rules: read, skipped: list.length - read.length }
+}
+
+/** The example set CAD Viewer 1.2.0's LLM prompt carries, as its own serializer writes it. */
+const RELEASED_FILE = JSON.stringify(
+  {
+    kind: 'toolpath-dfm-rules',
+    version: 1,
+    name: 'Example set',
+    description: 'Shows one rule of each shape',
+    units: 'mm',
+    rules: [
+      { id: 'r1', subject: 'hole', metric: 'ld', op: 'gte', value: 8, color: '#ffd60a' },
+      {
+        id: 'r2',
+        subject: 'milled',
+        metric: 'featureLd',
+        op: 'between',
+        value: 4,
+        max: 8,
+        lowOp: 'gte',
+        highOp: 'lt',
+        color: '#f76b15',
+      },
+      {
+        id: 'r3',
+        subject: 'milled',
+        metric: 'sharpCorner',
+        op: 'gte',
+        value: 0,
+        color: '#e5484d',
+      },
+      { id: 'r4', subject: 'undercut', metric: 'present', op: 'gte', value: 0, color: '#8e4ec6' },
+    ],
+  },
+  null,
+  2,
+)
+
+describe('feature rules in a rule-set file', () => {
+  it('round-trips with its name, kind and process', () => {
+    const text = serializeRuleSet(rules, { name: 'Shop A', process: MILLING_RULES.process })
+    expect(JSON.parse(text)).toMatchObject({
+      kind: FILE_KIND,
+      version: 2,
+      units: 'mm',
+      name: 'Shop A',
+      process: 'milling',
     })
-    expect(parseRuleSetFile(JSON.stringify({ rules }))).toMatchObject({ rules })
-  })
-
-  it('gives missing and colliding ids fresh ones', () => {
-    const { id: _dropped, ...noId } = first
-    const read = parseRuleSetFile(JSON.stringify([first, first, noId]))
-    if (!('rules' in read)) throw new Error(read.error)
-    expect(read.rules).toHaveLength(3)
-    expect(new Set(read.rules.map((each) => each.id)).size).toBe(3)
-  })
-
-  it('counts the rules it had to skip, and refuses a file with none it can read', () => {
-    const read = parseRuleSetFile(JSON.stringify({ rules: [first, { subject: 'x' }] }))
-    expect(read).toMatchObject({ skipped: 1 })
-    expect(parseRuleSetFile('{"rules":[{"subject":"x"}]}')).toEqual({
-      error: 'None of its rules could be read.',
-    })
-    expect(parseRuleSetFile('nope')).toEqual({ error: 'This is not JSON.' })
-    expect(parseRuleSetFile('{"name":"empty"}')).toMatchObject({ error: expect.any(String) })
-  })
-})
-
-describe('the LLM prompt', () => {
-  it('names every subject and metric the parser accepts, and the file kind', () => {
-    const prompt = llmRulePrompt()
-    for (const subject of FEATURE_SUBJECTS) expect(prompt).toContain(`\`${subject.value}\``)
-    for (const metric of FEATURE_METRICS) expect(prompt).toContain(`\`${metric.key}\``)
-    expect(prompt).toContain(FILE_KIND)
-    expect(prompt).toContain('```json')
-  })
-
-  it('carries the current rules when there are any, and not otherwise', () => {
-    expect(llmRulePrompt(rules)).toContain("The user's current rules")
-    expect(llmRulePrompt()).not.toContain("The user's current rules")
-  })
-
-  it('shows an example the parser itself reads back', () => {
-    const prompt = llmRulePrompt()
-    const example = prompt.split('## Example')[1]?.split('```json')[1]?.split('```')[0] ?? ''
-    const read = parseRuleSetFile(example)
-    expect('rules' in read && read.rules.length).toBe(4)
-  })
-})
-
-describe('turning rule sets', () => {
-  const turningRules: DfmRule[] = [
-    { id: 't1', subject: 'groove', metric: 'grooveWidth', op: 'lte', value: 1.5, color: '#ffd60a' },
-    { id: 't2', subject: 'id', metric: 'ld', op: 'gte', value: 4, color: '#e5484d' },
-  ]
-
-  it('says which process it is for, and reads back in that process', () => {
-    const text = serializeRuleSet(turningRules, { name: 'Lathe' }, TURNING_RULES)
-    expect(JSON.parse(text)).toMatchObject({ kind: FILE_KIND, process: 'turning' })
-    expect(parseRuleSetFile(text, TURNING_RULES)).toMatchObject({
-      rules: turningRules,
+    expect(parseRuleSetFile(text, [MILLING_RULES])).toMatchObject({
+      rules,
       skipped: 0,
-      name: 'Lathe',
-    })
-    expect(JSON.parse(serializeRuleSet(rules))).toMatchObject({ process: 'milling' })
-  })
-
-  it('reads a file that does not say as milling', () => {
-    const old = JSON.stringify({ kind: FILE_KIND, version: 1, units: 'mm', rules })
-    expect(parseRuleSetFile(old)).toMatchObject({ rules })
-    expect(parseRuleSetFile(old, TURNING_RULES)).toEqual({
-      error: 'This is a milling rule set — import it in Milling mode.',
+      name: 'Shop A',
     })
   })
 
-  it('refuses the other process’s file, saying where it belongs', () => {
-    expect(parseRuleSetFile(serializeRuleSet(turningRules, {}, TURNING_RULES))).toEqual({
-      error: 'This is a turning rule set — import it in Turning mode.',
+  it('refuses another process’s file', () => {
+    const turning = serializeRuleSet(rules, { process: TURNING_RULES.process })
+    expect(parseRuleSetFile(turning, [MILLING_RULES])).toMatchObject({
+      error: expect.stringContaining('turning'),
     })
-    const odd = JSON.stringify({ kind: FILE_KIND, process: 'grinding', rules })
-    expect(parseRuleSetFile(odd)).toMatchObject({ error: expect.stringContaining('grinding') })
-    const numbered = JSON.stringify({ kind: FILE_KIND, process: 0, rules })
-    expect(parseRuleSetFile(numbered)).toMatchObject({ error: expect.stringContaining('process') })
-    // A null process says nothing, as a missing one does: an exported file, so milling.
-    const unsaid = JSON.stringify({ kind: FILE_KIND, process: null, rules })
-    expect(parseRuleSetFile(unsaid)).toMatchObject({ rules })
-    expect(parseRuleSetFile(unsaid, TURNING_RULES)).toMatchObject({ error: expect.any(String) })
   })
 
-  it('reads a list that does not say its process as milling, so turning refuses it', () => {
-    // `hole` and `ld` are names in both vocabularies, with different meanings.
-    const shared = [
-      { id: 'a', subject: 'hole', metric: 'ld', op: 'gte', value: 8, color: '#e5484d' },
-    ]
-    for (const unlabelled of [shared, { rules: shared }]) {
-      const text = JSON.stringify(unlabelled)
-      expect(parseRuleSetFile(text)).toMatchObject({ rules: shared })
-      expect(parseRuleSetFile(text, TURNING_RULES)).toMatchObject({
-        error: expect.stringContaining('milling rule set'),
-      })
-    }
-    const labelled = JSON.stringify({ process: 'turning', rules: shared })
-    expect(parseRuleSetFile(labelled, TURNING_RULES)).toMatchObject({ rules: shared })
-  })
-
-  it('prompts with every turning subject and metric, and no milling-only one', () => {
-    const prompt = llmRulePrompt([], TURNING_RULES)
-    for (const subject of TURNING_RULES.subjects) expect(prompt).toContain(`\`${subject.value}\``)
-    for (const metric of TURNING_RULES.metrics) expect(prompt).toContain(`\`${metric.key}\``)
-    const turningKeys = new Set([
-      ...TURNING_RULES.metrics.map((each) => each.key),
-      ...TURNING_RULES.subjects.map((each) => each.value),
-    ])
-    for (const key of [
-      ...FEATURE_METRICS.map((each) => each.key),
-      ...FEATURE_SUBJECTS.map((each) => each.value),
-    ]) {
-      if (!turningKeys.has(key)) expect(prompt).not.toContain(`\`${key}\``)
-    }
-    expect(prompt).toContain('"process":"turning"')
-  })
-
-  it('shows a turning example the turning parser reads back', () => {
-    const prompt = llmRulePrompt([], TURNING_RULES)
-    const example = prompt.split('## Example')[1]?.split('```json')[1]?.split('```')[0] ?? ''
-    const read = parseRuleSetFile(example, TURNING_RULES)
-    expect('rules' in read && read.rules.length).toBe(4)
+  it('prompts with the feature vocabulary, not the turning one', () => {
+    const prompt = llmRulePrompt([MILLING_RULES])
+    expect(prompt).toContain('`hole`')
+    expect(prompt).toContain(FILE_KIND)
+    expect(prompt).not.toContain('`grooveWidth`')
   })
 })
 
-describe('what an import says', () => {
-  const read = (count: number, skipped = 0, name?: string) => ({
-    rules: Array.from({ length: count }, () => ({}) as DfmRule),
-    skipped,
-    ...(name ? { name } : {}),
+describe('a rule-set file and CAD Viewer 1.2.0', () => {
+  it('writes a file whose plain feature rules 1.2.0 imports, skipping ranges, tools and operations', () => {
+    // Each with a subject and measure 1.2.0 knows as a feature's, which it would read as one.
+    const tool: Rule = {
+      id: 't',
+      target: 'tool',
+      subject: 'any',
+      metric: 'diameter',
+      op: 'lte',
+      value: 1,
+      color: 'amber',
+    }
+    const operation: Rule = {
+      id: 'o',
+      target: 'operation',
+      subject: 'any',
+      metric: 'tilted',
+      op: 'gte',
+      value: 0,
+      color: 'brown',
+    }
+    const read = releasedImport(
+      serializeRuleSet([...rules, tool, operation], { process: 'milling' }),
+    )
+    expect(read).toEqual({
+      rules: [{ id: 'a', subject: 'hole', metric: 'ld', op: 'gte', value: 8, color: '#fde047' }],
+      skipped: 3,
+    })
+    // With a hex colour, 1.2.0 takes the tool rule as "any feature of diameter at most 1".
+    const asHex = { id: 't', subject: 'any', metric: 'diameter', op: 'lte', value: 1 }
+    expect(releasedImport(JSON.stringify({ rules: [{ ...asHex, color: '#f59e0b' }] }))).toEqual({
+      rules: [{ ...asHex, color: '#f59e0b' }],
+      skipped: 0,
+    })
   })
 
-  it('counts the rules, names the set and says what was skipped', () => {
-    expect(importNote(read(1))).toBe('Imported 1 rule')
-    expect(importNote(read(3, 1, 'Aluminium'))).toBe('Imported 3 rules (Aluminium), 1 skipped')
-  })
-
-  it('gives the reason it could not import', () => {
-    expect(importError('This is not JSON.')).toBe('Could not import: This is not JSON.')
+  it('reads a file 1.2.0 wrote, ranges and old colours included', () => {
+    const read = parseRuleSetFile(RELEASED_FILE, [MILLING_RULES])
+    if ('error' in read) throw new Error(read.error)
+    expect(read.skipped).toBe(0)
+    expect(read.name).toBe('Example set')
+    expect(read.rules).toEqual([
+      {
+        id: 'r1',
+        target: 'feature',
+        subject: 'hole',
+        metric: 'ld',
+        op: 'gte',
+        value: 8,
+        color: 'yellow',
+      },
+      {
+        id: 'r2',
+        target: 'feature',
+        subject: 'milled',
+        metric: 'featureLd',
+        op: 'between',
+        min: 4,
+        max: 8,
+        color: 'orange',
+      },
+      {
+        id: 'r3',
+        target: 'feature',
+        subject: 'milled',
+        metric: 'sharpCorner',
+        op: 'gte',
+        value: 0,
+        color: 'red',
+      },
+      {
+        id: 'r4',
+        target: 'feature',
+        subject: 'undercut',
+        metric: 'present',
+        op: 'gte',
+        value: 0,
+        color: 'brown',
+      },
+    ])
+    // And 1.2.0 reads its own file, so the copy of its reader above is the reader it ran.
+    expect(releasedImport(RELEASED_FILE)).toMatchObject({ skipped: 0 })
   })
 })

@@ -1,19 +1,19 @@
 import { hitFigure } from './dfm-explain.js'
 import type { DfmCheck, DfmHit, RuleResult } from './dfm-flags.js'
-import { MILLING_RULES, type RuleVocabulary } from './dfm-metrics.js'
-import { compareColors, describeRule, type DfmRule } from './dfm-rules.js'
+import { colorValue, compareColors, ruleWords, type Rule } from '@toolpath/rules'
+import { MILLING_RULES, type FeatureVocabulary } from './dfm-metrics.js'
 import type { Units } from './units.js'
 
 /**
  * A rule a feature breaks, as a row of its details says it: a coloured dot,
- * the rule, and the figure that broke it. Neutral, so an app with rules of its
- * own — the quoting app's, by severity — fills it from those, and an app on
- * this package's checker fills it with {@link brokenRules}.
+ * the rule, and the figure that broke it. Neutral, so an app with a checker of
+ * its own fills it from its own hits, and an app on this package's checker
+ * fills it with {@link brokenRules}.
  */
 export interface BrokenRule {
   /** Unique among one feature's rows: the rule's id. */
   readonly key: string
-  /** The dot: the rule's colour, or the app's colour for its severity. */
+  /** The dot: the rule's palette colour. */
   readonly color: string
   /** The rule: `Holes with L/D to top of part ≥ 8`, or a short label where `limit` says the rest. */
   readonly text: string
@@ -33,35 +33,22 @@ const byColor = (hits: readonly DfmHit[]): DfmHit[] =>
   [...hits].sort((a, b) => compareColors(a.rule.color, b.rule.color))
 
 /**
- * The hits worth listing for a feature: the worst of those on each measure —
- * L/D ≥ 12 says all that L/D ≥ 8 does, and more — the one it is painted for
- * first.
- */
-export const worstHits = (hits: readonly DfmHit[]): DfmHit[] => {
-  const seen = new Set<string>()
-  return byColor(hits).filter((hit) => {
-    if (seen.has(hit.metric.key)) return false
-    seen.add(hit.metric.key)
-    return true
-  })
-}
-
-/**
- * The rules a feature breaks, as its details list them: one a measure, the
- * worst, palette first, each written in the vocabulary its rules are in.
+ * The rules a feature breaks, as its details list them: one line a rule, worst
+ * first by the palette, then in the rules' order, each in words — its note where it has one, else its
+ * sentence — in the vocabulary its rules are in.
  */
 export const brokenRules = (
   check: DfmCheck,
   tag: string,
   units: Units,
-  vocabulary: RuleVocabulary = MILLING_RULES,
+  vocabulary: FeatureVocabulary = MILLING_RULES,
 ): BrokenRule[] =>
-  worstHits(check.hitsByTag.get(tag.toLowerCase()) ?? []).map((hit) => {
+  byColor(check.hitsByTag.get(tag.toLowerCase()) ?? []).map((hit) => {
     const figure = hitFigure(hit, units)
     return {
       key: hit.rule.id,
-      color: hit.rule.color,
-      text: describeRule(hit.rule, units, vocabulary),
+      color: colorValue(hit.rule.color),
+      text: ruleWords(hit.rule, units, vocabulary),
       ...(figure ? { figure } : {}),
     }
   })
@@ -79,11 +66,12 @@ export const featureColor = (
 ): string | undefined => {
   const key = tag.toLowerCase()
   const face = region === null ? undefined : check.paintedFaces.get(region)
-  if (face && face.tag.toLowerCase() === key) return face.color
+  if (face && face.tag.toLowerCase() === key) return colorValue(face.color)
   const whole = check.paintedWhole.get(key)
-  if (whole) return whole.color
+  if (whole) return colorValue(whole.color)
   if (!check.required.has(key)) return undefined
-  return byColor(check.hitsByTag.get(key) ?? [])[0]?.rule.color
+  const best = byColor(check.hitsByTag.get(key) ?? [])[0]?.rule.color
+  return best ? colorValue(best) : undefined
 }
 
 /**
@@ -92,7 +80,7 @@ export const featureColor = (
  * rule just added. A view sinks quiet rules and dims them.
  */
 export interface ListedRule {
-  readonly rule: DfmRule
+  readonly rule: Rule
   readonly result: RuleResult | null
   readonly quiet: boolean
 }
@@ -105,7 +93,7 @@ export interface ListedRule {
  * Before the check (`check` null), the list is as it is kept.
  */
 export const ruleListOrder = (
-  rules: readonly DfmRule[],
+  rules: readonly Rule[],
   check: DfmCheck | null,
   keep: string | null = null,
 ): ListedRule[] => {

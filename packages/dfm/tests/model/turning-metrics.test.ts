@@ -4,16 +4,16 @@ import {
   PRESENCE_METRIC,
   TYPE_SUBJECT,
   metricsForSubject,
-  type RuleVocabulary,
+  type FeatureVocabulary,
 } from '../../src/model/dfm-metrics.js'
-import { makeRule, parseRules } from '../../src/model/dfm-rules.js'
+import { makeRule, parseRules } from '@toolpath/rules'
 import { turnedStretches } from '../../src/model/turned-check.js'
 import { TURNING_RULES, turnedTypeLabel } from '../../src/model/turning-metrics.js'
 
 describe.each([
   ['milling', MILLING_RULES],
   ['turning', TURNING_RULES],
-] as [string, RuleVocabulary][])('the %s vocabulary', (_, vocabulary) => {
+] as [string, FeatureVocabulary][])('the %s vocabulary', (_, vocabulary) => {
   it('names each metric and subject once', () => {
     const keys = vocabulary.metrics.map((each) => each.key)
     const values = vocabulary.subjects.map((each) => each.value)
@@ -31,9 +31,9 @@ describe.each([
 
   it('starts every rule at a value it reads back, in both units', () => {
     for (const subject of vocabulary.subjects) {
-      for (const metric of vocabulary.metrics) {
+      for (const metric of metricsForSubject(subject.value, vocabulary)) {
         for (const units of ['mm', 'inch'] as const) {
-          const made = makeRule(subject.value, metric.key, units, undefined, vocabulary)
+          const made = makeRule(vocabulary, subject.value, metric.key, units)
           expect(parseRules([made], vocabulary), `${subject.value} × ${metric.key}`).toEqual([made])
         }
       }

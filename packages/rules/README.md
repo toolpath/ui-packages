@@ -80,9 +80,13 @@ const read = parseRuleSetFile(text, [TOOL_RULES, OPERATION_RULES])
 ```
 
 One file holds every target; each rule names its own, and carries only its own
-fields, never an app's extras. A one-kind file from
-before (v1, flat ranges, hex colours) still reads. Import replaces only the
-targets the file holds.
+fields, never an app's extras. A feature rule's colour is written as its
+palette's `#rrggbb` and any other target's as its palette id: a reader from
+before targets (such as the CAD Viewer before ranked colours) takes every rule
+as a feature rule and only hex colours, so it imports plain one-sided feature
+rules and skips ranges and tool and operation rules. This package reads both
+back as the id. A one-kind file from before (v1, flat ranges, hex colours)
+still reads. Import replaces only the targets the file holds.
 
 ## Validation
 

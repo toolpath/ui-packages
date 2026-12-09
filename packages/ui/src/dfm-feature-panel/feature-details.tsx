@@ -11,7 +11,7 @@ import {
   type Measurement,
   MILLING_RULES,
   readReachCurve,
-  type RuleVocabulary,
+  type FeatureVocabulary,
   type Units,
 } from '@toolpath/dfm'
 import { ReachChart } from '../dfm-reach-chart/reach-chart'
@@ -68,7 +68,7 @@ export interface FeatureDetailsProps {
    * Which process the feature is read for: how it is named, the way it is cut
    * from, and the heading over its considerations. Milling where left out.
    */
-  vocabulary?: RuleVocabulary
+  vocabulary?: FeatureVocabulary
 }
 
 /**

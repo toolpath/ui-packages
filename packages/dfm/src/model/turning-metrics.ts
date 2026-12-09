@@ -1,5 +1,5 @@
 import { PRESENCE_METRIC, TYPE_SUBJECT, define } from './dfm-metrics.js'
-import type { DfmMetric, DfmSubject, RuleVocabulary } from './dfm-metrics.js'
+import type { DfmMetric, DfmSubject, FeatureVocabulary } from './dfm-metrics.js'
 import type { DfmFeature } from './geometry.js'
 
 /*
@@ -357,7 +357,8 @@ const endLabel = (feature: Pick<DfmFeature, 'machiningDirection'>): string => {
 }
 
 /** Turning rules: the measures and subjects of the Engine's turned features. */
-export const TURNING_RULES: RuleVocabulary = {
+export const TURNING_RULES: FeatureVocabulary = {
+  target: 'feature',
   process: 'turning',
   metrics: TURNING_METRICS,
   subjects: TURNING_SUBJECTS,

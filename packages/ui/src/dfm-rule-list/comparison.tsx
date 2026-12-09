@@ -1,15 +1,14 @@
 import type { FC, ReactElement } from 'react'
 import {
   comparisonChoices,
-  type DfmOp,
-  type DfmRule,
+  type Rule,
+  type RuleOp,
   highOf,
   OP_TITLES,
   rangeEnd,
-  type RangeHigh,
   rangeHighChoices,
   withOp,
-} from '@toolpath/dfm'
+} from '@toolpath/rules'
 import { Picker } from './picker'
 
 const COMPARISONS = comparisonChoices()
@@ -21,9 +20,9 @@ const RANGE_HIGH = rangeHighChoices()
  * the one-sided comparisons under a heading of their own, to leave the range by.
  */
 export const Comparison: FC<{
-  rule: DfmRule
+  rule: Rule
   ranged: boolean
-  onChange: (rule: DfmRule) => void
+  onChange: (rule: Rule) => void
 }> = ({ rule, ranged, onChange }): ReactElement =>
   ranged ? (
     <Picker
@@ -31,7 +30,9 @@ export const Comparison: FC<{
       title={OP_TITLES[highOf(rule)]}
       value={highOf(rule)}
       choices={RANGE_HIGH}
-      onChange={(value) => onChange(rangeEnd(rule, value, (op) => ({ highOp: op as RangeHigh })))}
+      onChange={(value) =>
+        onChange(rangeEnd(rule, value, (op) => ({ maxInclusive: op === 'lte' })))
+      }
     />
   ) : (
     <Picker
@@ -39,6 +40,6 @@ export const Comparison: FC<{
       title={OP_TITLES[rule.op]}
       value={rule.op}
       choices={COMPARISONS}
-      onChange={(value) => onChange(withOp(rule, value as DfmOp))}
+      onChange={(value) => onChange(withOp(rule, value as RuleOp))}
     />
   )

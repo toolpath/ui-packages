@@ -1,39 +1,47 @@
+import { makeRule, serializeRuleSet, type Rule } from '@toolpath/rules'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RuleList, type DfmRules } from '../../src'
-import {
-  PRESENCE_METRIC,
-  QUICK_SUBJECTS,
-  makeRule,
-  serializeRuleSet,
-  type DfmCheck,
-  type DfmRule,
-} from '@toolpath/dfm'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { RulesEditor, type RulesEditorTarget } from '../../src'
+import { MILLING_RULES, PRESENCE_METRIC, QUICK_SUBJECTS, type DfmCheck } from '@toolpath/dfm'
 
-const aRule = (): DfmRule => makeRule(QUICK_SUBJECTS[0] ?? 'any', PRESENCE_METRIC.key, 'mm')
+const aRule = (): Rule =>
+  makeRule(MILLING_RULES, QUICK_SUBJECTS[0] ?? 'any', PRESENCE_METRIC.key, 'mm')
 
-const fakeRules = (rules: readonly DfmRule[]): DfmRules => ({
+const TARGETS: ReadonlyArray<RulesEditorTarget> = [
+  { key: 'feature', label: 'Features', vocabulary: MILLING_RULES },
+]
+
+interface FakeRules {
+  rules: readonly Rule[]
+  onChange: Mock<(rules: Array<Rule>) => void>
+}
+
+const fakeRules = (rules: readonly Rule[]): FakeRules => ({
   rules,
-  add: vi.fn(),
-  update: vi.fn(),
-  remove: vi.fn(),
-  replace: vi.fn(),
+  onChange: vi.fn<(rules: Array<Rule>) => void>(),
 })
 
-const renderList = (rules: DfmRules, actions?: ReactNode) =>
+const NO_PART = {
+  check: null,
+  features: null,
+  sheets: null,
+  selected: null,
+  selectedGroup: null,
+  onInspect: vi.fn(),
+  onHover: vi.fn(),
+}
+
+const renderList = (rules: FakeRules, actions?: ReactNode) =>
   render(
-    <RuleList
-      rules={rules}
+    <RulesEditor
+      rules={rules.rules}
+      onChange={rules.onChange}
+      targets={TARGETS}
+      part={NO_PART}
+      fileActions
       actions={actions}
-      check={null}
-      features={null}
-      sheets={null}
       units="mm"
-      selected={null}
-      selectedGroup={null}
-      onInspect={vi.fn()}
-      onHover={vi.fn()}
     />,
   )
 
@@ -42,7 +50,7 @@ const chooseFile = (contents: string): void => {
   fireEvent.change(screen.getByLabelText('Rule set file'), { target: { files: [file] } })
 }
 
-describe('RuleList', () => {
+describe('RulesEditor with a part', () => {
   it('shows the rules it is given, and no others', () => {
     renderList(fakeRules([aRule(), aRule()]))
     expect(screen.getAllByRole('button', { name: /^Features:/ })).toHaveLength(2)
@@ -55,18 +63,20 @@ describe('RuleList', () => {
   })
 
   it('refuses a comma in a value, rather than reading 1,000 as 1', () => {
-    const rules = fakeRules([makeRule(QUICK_SUBJECTS[0] ?? 'any', 'depthBelowTop', 'mm')])
+    const rules = fakeRules([
+      makeRule(MILLING_RULES, QUICK_SUBJECTS[0] ?? 'any', 'depthBelowTop', 'mm'),
+    ])
     renderList(rules)
     const value = screen.getByLabelText('Value')
 
     fireEvent.change(value, { target: { value: '1,000' } })
 
     expect(value).toHaveAttribute('aria-invalid', 'true')
-    expect(rules.update).not.toHaveBeenCalled()
+    expect(rules.onChange).not.toHaveBeenCalled()
   })
 })
 
-describe('RuleList dimming', () => {
+describe('RulesEditor with a part: dimming', () => {
   const check = (byRule: DfmCheck['byRule']): DfmCheck => ({
     hitsByTag: new Map(),
     required: new Set(),
@@ -80,19 +90,18 @@ describe('RuleList dimming', () => {
   it('dims the rules nothing breaks, and not one broken only by readings a plan can do without', () => {
     const [broken, others, nothing] = [aRule(), aRule(), aRule()]
     render(
-      <RuleList
-        rules={fakeRules([broken!, others!, nothing!])}
-        check={check([
-          { rule: broken!, tags: ['f1'], otherTags: [] },
-          { rule: others!, tags: [], otherTags: ['f2'] },
-        ])}
-        features={null}
-        sheets={null}
+      <RulesEditor
+        rules={[broken!, others!, nothing!]}
+        onChange={vi.fn()}
+        targets={TARGETS}
+        part={{
+          ...NO_PART,
+          check: check([
+            { rule: broken!, tags: ['f1'], otherTags: [] },
+            { rule: others!, tags: [], otherTags: ['f2'] },
+          ]),
+        }}
         units="mm"
-        selected={null}
-        selectedGroup={null}
-        onInspect={vi.fn()}
-        onHover={vi.fn()}
       />,
     )
     // In the list's order: the broken rules, then the quiet one.
@@ -102,7 +111,27 @@ describe('RuleList dimming', () => {
   })
 })
 
-describe('RuleList footer', () => {
+describe('RulesEditor with a part: notes', () => {
+  it('has a note on each rule beside its count, saved as it is typed', () => {
+    const rule = aRule()
+    const onChange = vi.fn()
+    render(
+      <RulesEditor
+        rules={[rule]}
+        onChange={onChange}
+        targets={TARGETS}
+        part={NO_PART}
+        notes
+        units="mm"
+      />,
+    )
+    expect(screen.getByRole('button', { name: '…' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Needs the long drill' } })
+    expect(onChange).toHaveBeenCalledWith([{ ...rule, note: 'Needs the long drill' }])
+  })
+})
+
+describe('RulesEditor with a part: footer', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -117,7 +146,7 @@ describe('RuleList footer', () => {
     ).toBeTruthy()
   })
 
-  it('offers no LLM prompt of its own: an app adds that through `actions`', () => {
+  it('offers an LLM prompt only when asked for', () => {
     renderList(fakeRules([aRule()]))
     expect(screen.queryByRole('button', { name: /LLM/ })).toBeNull()
   })
@@ -144,7 +173,7 @@ describe('RuleList footer', () => {
       expect(click).toHaveBeenCalledOnce()
       expect(click.mock.contexts[0]).toMatchObject({ download: 'dfm-rules.json' })
       const blob = vi.mocked(URL.createObjectURL).mock.calls[0]?.[0] as Blob
-      expect(await blob.text()).toBe(serializeRuleSet(rules.rules))
+      expect(await blob.text()).toBe(serializeRuleSet(rules.rules, { process: 'milling' }))
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:rules')
     })
   })
@@ -157,8 +186,8 @@ describe('RuleList footer', () => {
 
       chooseFile(serializeRuleSet(imported))
 
-      await waitFor(() => expect(rules.replace).toHaveBeenCalledOnce())
-      expect(vi.mocked(rules.replace).mock.calls[0]?.[0]).toHaveLength(2)
+      await waitFor(() => expect(rules.onChange).toHaveBeenCalledOnce())
+      expect(rules.onChange.mock.calls[0]?.[0]).toHaveLength(2)
       expect(screen.getByRole('status')).toHaveTextContent('Imported 2 rules')
     })
 
@@ -169,7 +198,7 @@ describe('RuleList footer', () => {
       chooseFile('not json')
 
       expect(await screen.findByRole('status')).toHaveTextContent('Could not import')
-      expect(rules.replace).not.toHaveBeenCalled()
+      expect(rules.onChange).not.toHaveBeenCalled()
     })
     it('says so when the file itself cannot be read, and keeps the rules', async () => {
       const rules = fakeRules([aRule()])
@@ -182,7 +211,7 @@ describe('RuleList footer', () => {
       expect(await screen.findByRole('status')).toHaveTextContent(
         'Could not import: the file could not be read.',
       )
-      expect(rules.replace).not.toHaveBeenCalled()
+      expect(rules.onChange).not.toHaveBeenCalled()
     })
   })
 })

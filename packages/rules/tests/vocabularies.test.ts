@@ -6,6 +6,8 @@ import {
   makeRule,
   metricInfo,
   metricsForSubject,
+  parseRules,
+  readRules,
   toolIsSubject,
 } from '../src/index.js'
 
@@ -20,6 +22,36 @@ describe('tool and operation vocabularies', () => {
   it('reads the plan’s operation names, with Adaptive rough standing in for Rough 3D', () => {
     expect(OPERATION_RULES.subjects.map((each) => each.value)).toContain('AdaptiveRough')
     expect(OPERATION_RULES.subjects.map((each) => each.value)).not.toContain('Rough3d')
+    expect(OPERATION_RULES.renamedSubjects).toEqual({ Rough3d: 'AdaptiveRough' })
+  })
+
+  it('reads an operation rule saved on Rough 3D as Adaptive rough', () => {
+    const saved = {
+      id: 'o',
+      target: 'operation',
+      subject: 'Rough3d',
+      metric: 'cutTime',
+      op: 'gte',
+      value: 600,
+      color: 'yellow',
+    }
+    expect(parseRules([saved], OPERATION_RULES)).toEqual([{ ...saved, subject: 'AdaptiveRough' }])
+    const { rules, problems } = readRules([saved], [OPERATION_RULES, TOOL_RULES])
+    expect(problems).toEqual([])
+    expect(rules[0]?.subject).toBe('AdaptiveRough')
+  })
+
+  it('renames a subject only in the vocabulary that took it out', () => {
+    const saved = {
+      id: 't',
+      target: 'tool',
+      subject: 'Rough3d',
+      metric: 'ld',
+      op: 'gte',
+      value: 6,
+      color: 'yellow',
+    }
+    expect(readRules([saved], [TOOL_RULES]).problems[0]?.field).toBe('subject')
   })
 
   it('groups end mills and milling tools without counting drills as milling', () => {

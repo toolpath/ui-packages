@@ -102,6 +102,12 @@ export interface RuleMetric {
   signed?: true
   /** Tags a subject must share for this measure to apply; every subject when left out. */
   tags?: readonly string[]
+  /**
+   * The word between the subject and a yes/no measure's label in a rule's sentence: "with"
+   * when left out ("Holes with a thread"), another word ("Adaptive rough on a tilted setup"),
+   * or '' for a label that reads straight after the subject ("Any tool made outside the tool crib").
+   */
+  joiner?: string
 }
 
 /** A subject a rule can name: "Holes", "Any tool", "Roughing". */
@@ -145,6 +151,11 @@ export interface RuleVocabulary {
   quickMetrics?: readonly string[]
   /** What a new or moved rule falls back on when its own measure is unknown. */
   fallbackMetric: RuleMetric
+  /**
+   * Subjects taken out of the vocabulary, each read as the subject that
+   * replaced it, so a rule saved on one is not lost: `{ Rough3d: 'AdaptiveRough' }`.
+   */
+  renamedSubjects?: Readonly<Record<string, string>>
   /** What an exported set is saved as. */
   fileName?: string
   /** The LLM interview for this vocabulary, where it has one of its own. */

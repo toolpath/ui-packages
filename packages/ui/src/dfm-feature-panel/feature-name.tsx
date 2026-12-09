@@ -1,6 +1,6 @@
 import type { FC, ReactElement, ReactNode } from 'react'
 import { cn } from '../common'
-import { MILLING_RULES, type RuleVocabulary } from '@toolpath/dfm'
+import { MILLING_RULES, type FeatureVocabulary } from '@toolpath/dfm'
 import { faintText, type ResolvedLook } from './look'
 import type { FeatureIdentity } from '@toolpath/dfm'
 
@@ -14,7 +14,7 @@ export const FeatureName: FC<{
   label?: ReactNode
   look: ResolvedLook
   /** How the feature is named: milling where left out. */
-  vocabulary?: RuleVocabulary
+  vocabulary?: FeatureVocabulary
 }> = ({ feature, label, look, vocabulary = MILLING_RULES }): ReactElement => {
   const { name, detail } = vocabulary.featureLabel(feature)
   return (

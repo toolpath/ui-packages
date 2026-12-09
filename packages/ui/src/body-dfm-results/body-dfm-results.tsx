@@ -1,12 +1,12 @@
 import { useMemo, useRef } from 'react'
 import {
   bodiesByRule,
-  describeRule,
   MILLING_RULES,
   type BodyDfmSummary,
+  type FeatureVocabulary,
   type Units,
-  type RuleVocabulary,
 } from '@toolpath/dfm'
+import { ruleWords } from '@toolpath/rules'
 import { Button } from '../button'
 import { cn } from '../common'
 import { HitFigure } from '../dfm-rule-list/feature-button'
@@ -20,7 +20,7 @@ export interface BodyDfmResultsProps {
   tab: 'rules' | 'features'
   units: Units
   /** How rules and features are named; milling where left out. */
-  vocabulary?: RuleVocabulary
+  vocabulary?: FeatureVocabulary
   onInspect: (bodyId: string, tag: string) => void
   /**
    * The feature pointed at in the Rules tab, null for its tag once the pointer
@@ -139,6 +139,7 @@ export const BodyDfmResults = ({
           ) : null}
           <FeaturesByBody
             summary={summary}
+            units={units}
             featureGroups={featureGroups}
             bodyColors={bodyColors}
             vocabulary={vocabulary}
@@ -207,7 +208,7 @@ const RulesByRule = ({
                 <Caret open={ruleOpen} className={cn(count === 0 && 'invisible')} />
                 <Swatch color={rule.color} />
                 <span className="min-w-0 flex-1 text-sm text-gray-700 dark:text-zinc-200">
-                  {describeRule(rule, units, vocabulary)}
+                  {ruleWords(rule, units, vocabulary)}
                 </span>
                 {count > 0 ? (
                   <span className="shrink-0 text-xs text-gray-500 dark:text-zinc-400">
@@ -219,7 +220,7 @@ const RulesByRule = ({
                 </span>
               </button>
               {ruleOpen ? (
-                <ul aria-label={describeRule(rule, units, vocabulary)} className="pb-1 pl-6">
+                <ul aria-label={ruleWords(rule, units, vocabulary)} className="pb-1 pl-6">
                   {bodies.map(({ body, violations }) => {
                     const key = JSON.stringify([rule.id, body.id])
                     const bodyOpen = open.has(key)

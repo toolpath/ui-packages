@@ -136,6 +136,14 @@ describe('colour ids', () => {
     expect(readColor('#123456')).toBeNull()
   })
 
+  it('D-10: reads the old CAD viewer’s warm colours as their rank, purple, green and cyan as brown', () => {
+    expect(
+      ['#e5484d', '#f76b15', '#ffd60a', '#8e4ec6', '#30a46c', '#00a2c7'].map((hex) =>
+        readColor(hex),
+      ),
+    ).toEqual(['red', 'orange', 'yellow', 'brown', 'brown', 'brown'])
+  })
+
   it('finds the palette colour nearest a hex of its own', () => {
     expect(nearestColor('#c81e1e')).toBe('red')
     expect(nearestColor('#FDE040')).toBe('yellow')

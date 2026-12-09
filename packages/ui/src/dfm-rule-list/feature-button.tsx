@@ -1,11 +1,11 @@
+import type { Rule } from '@toolpath/rules'
 import type { FC, ReactElement } from 'react'
 import { cn } from '../common'
 import {
   hitFigure,
   type DfmCheck,
   type DfmHit,
-  type RuleVocabulary,
-  type DfmRule,
+  type FeatureVocabulary,
   type DfmFeature,
   type Units,
 } from '@toolpath/dfm'
@@ -14,11 +14,11 @@ import type { Hovered } from './types'
 
 /** What every feature row needs: the rule, the check, and how to inspect, point at and leave a feature. */
 export interface FeatureRowContext {
-  rule: DfmRule
+  rule: Rule
   check: DfmCheck
   units: Units
   /** How a feature's row names it. */
-  vocabulary: RuleVocabulary
+  vocabulary: FeatureVocabulary
   selected: string | null
   selectedGroup: readonly string[] | null
   onInspect: (tag: string, group?: readonly string[]) => void
@@ -37,7 +37,7 @@ export const FEATURE_ROW = cn(
 )
 
 /** The reading of a feature that broke the rule, if it did. */
-export const ruleHit = (check: DfmCheck, rule: DfmRule, tag: string): DfmHit | undefined =>
+export const ruleHit = (check: DfmCheck, rule: Rule, tag: string): DfmHit | undefined =>
   check.hitsByTag.get(tag.toLowerCase())?.find((each) => each.rule.id === rule.id)
 
 /** The figure that broke the rule, at the end of a feature row. */

@@ -1,31 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import {
-  brokenRules,
-  featureColor,
-  ruleListOrder,
-  worstHits,
-} from '../../src/model/broken-rules.js'
+import { brokenRules, featureColor, ruleListOrder } from '../../src/model/broken-rules.js'
 import { checkPart, type DfmCheck, type DfmHit } from '../../src/model/dfm-flags.js'
-import { describeRule, RULE_COLORS, type DfmRule } from '../../src/model/dfm-rules.js'
-import { metricInfo } from '../../src/model/dfm-metrics.js'
+import { describeRule as sentence, RULE_COLORS, type Rule } from '@toolpath/rules'
+import { MILLING_RULES, metricInfo } from '../../src/model/dfm-metrics.js'
 import { featureSheet } from '../../src/model/feature-sheet.js'
 import type { DfmFeature } from '../../src/model/geometry.js'
 import { checkTurnedPart, turnedStretches } from '../../src/model/turned-check.js'
 import { TURNING_RULES } from '../../src/model/turning-metrics.js'
 
+/** A rule's sentence in the milling vocabulary. */
+const describeRule = (rule: Rule, units: 'mm' | 'inch'): string =>
+  sentence(rule, units, MILLING_RULES)
 const [RED = '', , YELLOW = ''] = RULE_COLORS.map((each) => each.value)
 
-const rule = (over: Partial<DfmRule>): DfmRule => ({
-  id: 'r',
-  subject: 'any',
-  metric: 'ld',
-  op: 'gte',
-  value: 5,
-  color: YELLOW,
-  ...over,
-})
+const rule = (over: Partial<Rule>): Rule =>
+  ({
+    id: 'r',
+    target: 'feature',
+    subject: 'any',
+    metric: 'ld',
+    op: 'gte',
+    value: 5,
+    color: YELLOW,
+    ...over,
+  }) as Rule
 
-const hit = (over: Partial<DfmRule>, value = 9): DfmHit => {
+const hit = (over: Partial<Rule>, value = 9): DfmHit => {
   const metric = metricInfo(over.metric ?? 'ld')
   if (!metric) throw new Error('no such metric')
   return { rule: rule(over), metric, value }
@@ -40,14 +40,19 @@ const emptyCheck = (over: Partial<DfmCheck> = {}): DfmCheck => ({
   ...over,
 })
 
-describe('worstHits', () => {
-  it('keeps one hit a measure, the earliest in the palette, whatever the list order', () => {
+describe('the rules a feature breaks, one line a rule (B-2, D-19)', () => {
+  it('lists two rules on one measure both, worst first, then in the rules’ order', () => {
     const hits = [
       hit({ id: 'ld8', color: YELLOW, value: 8 }),
       hit({ id: 'ld12', color: RED, value: 12 }),
       hit({ id: 'depth', metric: 'featureDepth', color: YELLOW }),
     ]
-    expect(worstHits(hits).map((each) => each.rule.id)).toEqual(['ld12', 'depth'])
+    const check = emptyCheck({ hitsByTag: new Map([['hole1', hits]]) })
+    expect(brokenRules(check, 'Hole1', 'mm').map((each) => each.key)).toEqual([
+      'ld12',
+      'ld8',
+      'depth',
+    ])
   })
 })
 
@@ -105,6 +110,27 @@ describe('brokenRules', () => {
       [lengthRule],
     )
     expect(brokenRules(inches, 'Hole1', 'inch')[0]?.text).toBe(describeRule(lengthRule, 'inch'))
+  })
+
+  it('names a rule by its note where it has one, else by its sentence', () => {
+    const noted = [{ ...rules[0]!, note: ' Too slender for our drills ' }, rules[1]!]
+    const rows = brokenRules(
+      checkPart(
+        [feature],
+        {
+          sheets: { hole1: featureSheet(datasheet) },
+          datasheets: { hole1: datasheet },
+          regionAreas: new Map(),
+        },
+        noted,
+      ),
+      'Hole1',
+      'mm',
+    )
+    expect(rows.map((row) => row.text)).toEqual([
+      describeRule(rules[1]!, 'mm'),
+      'Too slender for our drills',
+    ])
   })
 
   it('has no rows for a feature that breaks nothing', () => {

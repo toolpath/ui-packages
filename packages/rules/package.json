@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "description": "Toolpath rule model: comparisons, vocabularies, colours, validation, wording and rule-set files",
   "license": "MIT",
-  "private": true,
   "engines": {
     "node": ">=20"
   },

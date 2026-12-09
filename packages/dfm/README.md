@@ -1,22 +1,23 @@
 # Toolpath DFM
 
-`@toolpath/dfm` is the DFM (design for manufacturing) rules and the part
-checker: what a rule is, how a part's features break it, and the rule-set file
-a set is shared in. **It is logic, data types and functions only** — no React,
-no DOM, no CSS — so a server route can import it as readily as a browser.
+`@toolpath/dfm` is the DFM (design for manufacturing) feature vocabulary and
+the part checker: what a feature rule can say, and how a part's features break
+it. The rules themselves — their shape, comparisons, palette, wording,
+validation and the rule-set file — are in
+[`@toolpath/rules`](https://www.npmjs.com/package/@toolpath/rules), which this
+package's vocabularies plug into. **It is logic, data types and functions
+only** — no React, no DOM, no CSS — so a server route can import it as readily
+as a browser.
 
-The views that show and edit the rules — `RuleList`, `ReachChart`,
+The views that show and edit the rules — `RulesEditor`, `ReachChart`,
 `FeaturePanel` — are in [`@toolpath/ui`](https://www.npmjs.com/package/@toolpath/ui).
 The logic they read is here, so a view in another renderer (React Native, say)
 builds the same thing:
 
 - the views' data types (`CandidateRowData`, `InspectedFaceData`, `ComparedFace`,
-  `DfmRules`, `Choices`)
-- the rule editor's choices (`subjectChoices`, `metricChoices`,
-  `comparisonChoices`, `rangeLowChoices`, `rangeHighChoices`, `OP_TITLES`,
-  `rangeEnd`) and `takesNumber`, for a measure with no number to compare
-- the rule list's order (`ruleListOrder`) and what an import says
-  (`importNote`, `importError`)
+  `DfmRules`)
+- the rule list's order (`ruleListOrder`); the editor's choices and what an
+  import says are in `@toolpath/rules`
 - the feature panel's comparison (`comparisonRows`, `faceLetter`) and its fold
   store (`storageFolds`, with `shutAtFirst` for sections that start shut)
 - the reach chart's section geometry and type (`sectionGeometry`,
@@ -32,14 +33,14 @@ npm install @toolpath/dfm
 
 ## Exports
 
-| Entry point           | What it is                                                                                                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@toolpath/dfm`       | The rules and both vocabularies (`MILLING_RULES`, `TURNING_RULES`), `checkPart` and `checkTurnedPart`, the rule-set file and `llmRulePrompt`, the feature panel's rows, pinch points |
-| `@toolpath/dfm/model` | The same entry, under its name from before the views moved                                                                                                                           |
+| Entry point           | What it is                                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@toolpath/dfm`       | Both feature vocabularies (`MILLING_RULES`, `TURNING_RULES`), `checkPart` and `checkTurnedPart`, `featureIs` and `featureMeasure`, the feature panel's rows, pinch points |
+| `@toolpath/dfm/model` | The same entry, under its name from before the views moved                                                                                                                |
 
 Both are ES modules. A resolver that asks for `require` rather than `import`
-gets the same files through the `default` condition, as it does for the one
-package dfm imports, `@toolpath/tool-support`. The files are still ESM-only: a
+gets the same files through the `default` condition, as it does for the
+packages dfm imports, `@toolpath/rules` and `@toolpath/tool-support`. The files are still ESM-only: a
 plain Node `require()` of them needs Node 20.19+ or 22.12+; earlier Node uses
 `import`, or a resolver that transforms them, as the Jest setup below does.
 
@@ -75,6 +76,20 @@ const check = checkPart(features, { sheets, datasheets, regionAreas }, rules)
 datasheet; `datasheets` is the datasheets as the API sent them, both by
 lower-cased feature tag; `regionAreas` is each face's area by region index.
 
+`MILLING_RULES` and `TURNING_RULES` are `@toolpath/rules` vocabularies
+(`FeatureVocabulary`, which adds how a feature is named in a list), so the
+rules functions take them: `makeRule(MILLING_RULES, 'hole', 'ld', 'mm')`,
+`describeRule(rule, 'mm', MILLING_RULES)`, `parseRules(raw, MILLING_RULES)`.
+
+An app that checks features itself, against a plan, uses the checker's pieces:
+`featureMeasure(metric, features, feature, sources)` is a feature's figure for
+a measure, and `featureIs(subject, featureType, sheet, toolFamilies)` whether a
+rule's subject names it. `milled` and `drilled` read the families of the tools
+whose planned passes cut it (`TOOL_RULES`' tool subjects): a drill or tap
+drills, an end mill, face mill or keyseat cutter mills, and a chamfer tool or
+corner rounder is neither. With no such pass, or no `toolFamilies`, a pointed
+hole is drilled and anything else milled.
+
 ## Features nothing machines
 
 A sheet says when the Engine found nothing can machine a feature, so every
@@ -106,8 +121,9 @@ it is shown and can be pinned.
 `TURNING_RULES` is the turning vocabulary: turned subjects (grooves, threads,
 axial holes, OD and ID features) and their measures. Each vocabulary keeps its
 own rules: a rule-set file of the other process is refused, and
-`parseRules(raw, TURNING_RULES)` drops milling ones. Every helper that reads a
-rule takes the vocabulary last, and reads milling where it is left out.
+`parseRules(raw, TURNING_RULES)` drops milling ones. A view here that names a
+rule or feature takes the vocabulary last, and reads milling where it is left
+out.
 
 ```ts
 import { checkTurnedPart, turnedStretches } from '@toolpath/dfm'
@@ -126,10 +142,11 @@ missing or malformed is no figure, never an error.
 
 ## Rule-set files and the LLM prompt
 
-`serializeRuleSet` writes a set as one JSON file and `parseRuleSetFile` reads
-one back. `llmRulePrompt(rules, vocabulary)` is a prompt that walks an LLM
-through writing a set for a shop. The rule list in `@toolpath/ui` has no button
-for it; an app that wants one adds it through the list's `actions`.
+These are in `@toolpath/rules`: `serializeRuleSet(rules, { process:
+MILLING_RULES.process })` writes a set as one JSON file,
+`parseRuleSetFile(text, [MILLING_RULES])` reads one back, and
+`llmRulePrompt([MILLING_RULES], rules)` is a prompt that walks an LLM through
+writing a set for a shop.
 
 ## Pinch points
 
@@ -185,10 +202,14 @@ original check; the helper does not merge parts or run jobs.
 
 To present a summary:
 
-- `ruleSeverity(rule)` is `'critical'` where the rule's colour is `CRITICAL_COLOR`
-  (any case) and `'warning'` otherwise: a rule's colour is how much it matters.
-- `featureSeverities(check)` maps each required feature's lower-cased tag to its
-  worst severity; a feature that breaks nothing has no entry.
+- `featureColors(check)` maps each required feature's lower-cased tag to the
+  worst colour of the rules it breaks, as a palette id (`red`): the one earliest
+  in the palette, whatever the rules' order. A feature that breaks nothing has
+  no entry. A colour's rank is its place in the palette (`rankOf` in
+  `@toolpath/rules`), and `colorValue` gives its hex.
+- `featureFlags(check, units, vocabulary)` maps the same features' tags to the
+  rules each breaks, worst first: `{ color, words }` for each, the rule's palette
+  id and its note where it has one, else its sentence (`ruleWords`).
 - `featuresByType(features)` groups features by `featureType`, in the order the
   types first appear.
 - `bodiesByRule(summary)` maps a rule id to the bodies that break it, in the

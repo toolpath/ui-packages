@@ -1,22 +1,20 @@
 import { useState, type FC, type ReactElement } from 'react'
 import {
-  type DfmRule,
+  type Rule,
   lowOf,
   LOW_TITLES,
   metricChoices,
   metricInfo,
   quantityUnit,
   rangeEnd,
-  type RangeLow,
   rangeLowChoices,
   type RuleVocabulary,
   subjectChoices,
   takesNumber,
   type Units,
-  upperOf,
   withMetric,
   withSubject,
-} from '@toolpath/dfm'
+} from '@toolpath/rules'
 import { Comparison } from './comparison'
 import { Picker } from './picker'
 import { ValueField } from './value-field'
@@ -24,10 +22,10 @@ import { ValueField } from './value-field'
 const RANGE_LOW = rangeLowChoices()
 
 interface SentenceProps {
-  rule: DfmRule
+  rule: Rule
   units: Units
   vocabulary: RuleVocabulary
-  onChange: (rule: DfmRule) => void
+  onChange: (rule: Rule) => void
   autoFocus: boolean
 }
 
@@ -78,9 +76,9 @@ export const RuleSentence: FC<SentenceProps> = ({
               <ValueField
                 label="From"
                 info={info}
-                value={rule.value}
+                value={rule.min}
                 units={units}
-                onChange={(value) => onChange({ ...rule, value })}
+                onChange={(value) => onChange({ ...rule, min: value })}
               />
               {unitSpan}
             </span>{' '}
@@ -90,7 +88,7 @@ export const RuleSentence: FC<SentenceProps> = ({
               value={lowOf(rule)}
               choices={RANGE_LOW}
               onChange={(value) =>
-                onChange(rangeEnd(rule, value, (op) => ({ lowOp: op as RangeLow })))
+                onChange(rangeEnd(rule, value, (op) => ({ minInclusive: op !== 'gt' })))
               }
             />{' '}
           </>
@@ -112,10 +110,10 @@ export const RuleSentence: FC<SentenceProps> = ({
               <ValueField
                 label={ranged ? 'Up to' : 'Value'}
                 info={info}
-                value={ranged ? upperOf(rule) : rule.value}
+                value={rule.op === 'between' ? rule.max : rule.value}
                 units={units}
                 onChange={(value) =>
-                  onChange(ranged ? { ...rule, max: value } : { ...rule, value })
+                  onChange(rule.op === 'between' ? { ...rule, max: value } : { ...rule, value })
                 }
               />
               {unitSpan}

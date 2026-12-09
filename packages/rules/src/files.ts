@@ -1,3 +1,4 @@
+import { colorValue, nearestColor, readColor } from './palette.js'
 import { ruleFields } from './rule.js'
 import { readRules } from './validate.js'
 import type { Rule, RuleProblem, RuleVocabulary } from './types.js'
@@ -36,7 +37,26 @@ export interface RuleSetMeta {
   process?: string
 }
 
-/** The rules as a pretty-printed file, every target in one list, each with only its own fields. */
+/** The target a rule of a file from before targets is: features. */
+const V1_TARGET = 'feature'
+
+/**
+ * A rule's colour as a file writes it. A reader from before targets (the CAD
+ * Viewer before ranked colours) took every rule as a feature rule and only a
+ * `#rrggbb` colour: a feature rule's colour is its palette's hex, so that
+ * reader imports it, and any other target's is its palette id, so that reader
+ * skips the rule rather than read it as a feature rule. This package reads
+ * both back as the id.
+ */
+const fileColor = (rule: Rule): string =>
+  rule.target === V1_TARGET
+    ? colorValue(rule.color)
+    : (readColor(rule.color) ?? nearestColor(rule.color) ?? rule.color)
+
+/**
+ * The rules as a pretty-printed file, every target in one list, each with only
+ * its own fields and its colour as {@link fileColor} writes it.
+ */
 export const serializeRuleSet = (rules: readonly Rule[], meta: RuleSetMeta = {}): string => {
   const file: RuleSetFile = {
     kind: FILE_KIND,
@@ -45,7 +65,7 @@ export const serializeRuleSet = (rules: readonly Rule[], meta: RuleSetMeta = {})
     ...(meta.name ? { name: meta.name } : {}),
     ...(meta.description ? { description: meta.description } : {}),
     units: 'mm',
-    rules: rules.map(ruleFields),
+    rules: rules.map((rule) => ({ ...ruleFields(rule), color: fileColor(rule) })),
   }
   return JSON.stringify(file, null, 2)
 }
@@ -56,7 +76,7 @@ const defaultTarget = (
   vocabularies: readonly RuleVocabulary[],
 ): string | undefined => {
   if (typeof wrapper.target === 'string') return wrapper.target
-  return vocabularies.some((each) => each.target === 'feature') ? 'feature' : undefined
+  return vocabularies.some((each) => each.target === V1_TARGET) ? V1_TARGET : undefined
 }
 
 /**

@@ -2,18 +2,21 @@ import { RANGE_HIGHS, RANGE_LOWS, OPS, opSymbol, withOp } from './rule.js'
 import { metricsForSubject, subjectLabel } from './vocabulary.js'
 import type { Rule, RuleOp, RuleVocabulary } from './types.js'
 
+/** One thing a picker offers: the value it sets, and the words it shows. */
 export interface Choice {
   value: string
   label: string
 }
 
+/** Choices under a heading of their own, or under none: a picker's first group has none. */
 export interface ChoiceGroup {
   heading?: string
-  choices: Choice[]
+  choices: readonly Choice[]
 }
 
+/** What a picker offers: its groups, and, for a short list, the last item, which lists the rest. */
 export interface Choices {
-  groups: ChoiceGroup[]
+  groups: readonly ChoiceGroup[]
   more?: string
 }
 
@@ -85,7 +88,11 @@ export const rangeEnd = (rule: Rule, chosen: string, hold: (op: string) => Parti
     ? withOp(rule, chosen.slice(ONE_SIDED.length) as RuleOp)
     : ({ ...rule, ...hold(chosen) } as Rule)
 
-/** What a rule can be about: the short list, then every other subject once asked for. */
+/**
+ * What a rule can be about: the short list, and the rule's own subject where it
+ * is not on it; then, once asked for, every other subject under its group's
+ * heading, the groups in the order the vocabulary first lists them.
+ */
 export const subjectChoices = (
   current: string,
   all: boolean,
@@ -109,14 +116,10 @@ export const subjectChoices = (
   return {
     groups: [
       first,
-      ...(rest.length > 0
-        ? [
-            {
-              heading: 'More',
-              choices: rest.map((each) => ({ value: each.value, label: each.label })),
-            },
-          ]
-        : []),
+      ...grouped(rest).map(([heading, subjects]) => ({
+        heading,
+        choices: subjects.map((each) => ({ value: each.value, label: each.label })),
+      })),
     ],
   }
 }
@@ -145,13 +148,23 @@ export const metricChoices = (
       ...(rest.length > 0 ? { more: 'More measures…' } : {}),
     }
   }
-  const groups = new Map<string, Choice[]>()
-  for (const metric of rest) {
-    groups.set(metric.group, [...(groups.get(metric.group) ?? []), choice(metric)])
-  }
   return {
-    groups: [first, ...[...groups].map(([heading, choices]) => ({ heading, choices }))],
+    groups: [
+      first,
+      ...grouped(rest).map(([heading, metrics]) => ({ heading, choices: metrics.map(choice) })),
+    ],
   }
+}
+
+/** Items under their group's heading, the headings in the order they first come. */
+const grouped = <Item extends { group: string }>(
+  items: readonly Item[],
+): Array<[string, Array<Item>]> => {
+  const groups = new Map<string, Array<Item>>()
+  for (const item of items) {
+    groups.set(item.group, [...(groups.get(item.group) ?? []), item])
+  }
+  return [...groups]
 }
 
 const choice = ({ key, label }: { key: string; label: string }): Choice => ({

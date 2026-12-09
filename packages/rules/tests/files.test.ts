@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   OPERATION_RULES,
+  RULE_COLORS,
   TOOL_RULES,
   importNote,
   parseRuleSetFile,
@@ -53,7 +54,26 @@ describe('rule-set files', () => {
     const file = JSON.parse(text) as Record<string, unknown>
     expect(file.version).toBe(2)
     expect(file.name).toBe('Mine')
-    expect((file.rules as Rule[])[0]).toMatchObject({ target: 'feature', color: 'red' })
+    expect((file.rules as Rule[])[0]).toMatchObject({ target: 'feature', color: '#b91c1c' })
+  })
+
+  it('writes each colour as its palette hex, which reads back as its id', () => {
+    const colors = ['red', 'orange', 'amber', 'yellow', 'brown']
+    const rules = colors.map((color, at) => ({ ...rule, id: `r${at}`, color }))
+    const file = JSON.parse(serializeRuleSet(rules)) as { rules: Array<{ color: string }> }
+    expect(file.rules.map((each) => each.color)).toEqual(RULE_COLORS.map((each) => each.value))
+    const read = parseRuleSetFile(JSON.stringify(file), [FEATURE])
+    if ('error' in read) throw new Error(read.error)
+    expect(read.rules.map((each) => each.color)).toEqual(colors)
+  })
+
+  it('writes another target’s colour as its id, which a reader of feature rules only skips', () => {
+    const tool: Rule = { ...rule, id: 't', target: 'tool', subject: 'any', metric: 'ld' }
+    const file = JSON.parse(serializeRuleSet([rule, tool])) as { rules: Array<{ color: string }> }
+    expect(file.rules.map((each) => each.color)).toEqual(['#b91c1c', 'red'])
+    const read = parseRuleSetFile(JSON.stringify(file), [FEATURE, TOOL_RULES])
+    if ('error' in read) throw new Error(read.error)
+    expect(read.rules.map((each) => each.color)).toEqual(['red', 'red'])
   })
 
   it('reads its own file back', () => {
@@ -159,7 +179,7 @@ describe('rule-set files', () => {
   it('writes only a rule’s own fields', () => {
     const own = { ...rule, enabled: false, materialIds: ['m1'], time: null }
     const file = JSON.parse(serializeRuleSet([own])) as { rules: Array<Record<string, unknown>> }
-    expect(file.rules[0]).toEqual(rule)
+    expect(file.rules[0]).toEqual({ ...rule, color: '#b91c1c' })
   })
 
   it('refuses another kind of file or a version it does not know', () => {

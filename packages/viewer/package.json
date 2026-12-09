@@ -98,6 +98,7 @@
     "@react-three/fiber": "9.7.0",
     "@testing-library/react": "^16.3.2",
     "@toolpath/dev-config": "workspace:^",
+    "@toolpath/rules": "workspace:^",
     "@types/node": "24.10.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

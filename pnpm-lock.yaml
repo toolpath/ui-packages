@@ -127,6 +127,9 @@ importers:
 
   packages/dfm:
     dependencies:
+      '@toolpath/rules':
+        specifier: workspace:^
+        version: link:../rules
       '@toolpath/tool-support':
         specifier: workspace:^
         version: link:../tool-support
@@ -443,6 +446,9 @@ importers:
       '@toolpath/dfm':
         specifier: workspace:^
         version: link:../dfm
+      '@toolpath/rules':
+        specifier: workspace:^
+        version: link:../rules
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -526,6 +532,9 @@ importers:
       '@toolpath/dev-config':
         specifier: workspace:^
         version: link:../dev-config
+      '@toolpath/rules':
+        specifier: workspace:^
+        version: link:../rules
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1

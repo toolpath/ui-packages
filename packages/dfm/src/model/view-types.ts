@@ -1,5 +1,5 @@
 import type { BrokenRule } from './broken-rules.js'
-import type { DfmRule } from './dfm-rules.js'
+import type { Rule } from '@toolpath/rules'
 import type { Measurement } from './feature-details.js'
 import type { DfmFeature } from './geometry.js'
 
@@ -9,24 +9,6 @@ import type { DfmFeature } from './geometry.js'
  * `@toolpath/ui`'s views take them; where a view also takes something to
  * render (a row's label, say), its own type adds that field to these.
  */
-
-/** One thing a picker offers: the value it sets, and the words it shows. */
-export interface Choice {
-  value: string
-  label: string
-}
-
-/** Choices under a heading of their own, or under none: a picker's first group has none. */
-export interface ChoiceGroup {
-  heading?: string
-  choices: readonly Choice[]
-}
-
-/** What a picker offers: its groups, and — for a short list — the last item, which lists the rest. */
-export interface Choices {
-  groups: readonly ChoiceGroup[]
-  more?: string
-}
 
 /** What a view needs to name a feature: its tag, its type, and the way it is machined from. */
 export type FeatureIdentity = Pick<DfmFeature, 'tag' | 'featureType' | 'machiningDirection'>
@@ -84,14 +66,14 @@ export interface InspectedFaceData {
  * store and ships no rules of its own.
  */
 export interface DfmRules {
-  rules: readonly DfmRule[]
+  rules: readonly Rule[]
   /** Adds a rule at the end of the list. */
-  add: (rule: DfmRule) => void
+  add: (rule: Rule) => void
   /** Replaces the rule with the same id. */
-  update: (rule: DfmRule) => void
+  update: (rule: Rule) => void
   remove: (id: string) => void
   /** Puts an imported set in place of the list. */
-  replace: (rules: readonly DfmRule[]) => void
+  replace: (rules: readonly Rule[]) => void
 }
 
 /** The feature, or group of holes, the pointer is over in a list; null for none. */

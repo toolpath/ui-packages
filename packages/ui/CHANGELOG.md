@@ -1,5 +1,28 @@
 # @toolpath/ui
 
+## 2.0.0
+
+### Major Changes
+
+- 32967e5: Rules move to `@toolpath/rules`: a rule carries its target, a comparison is one-sided or a range, and a colour is a palette id whose rank is its place in the palette.
+
+  `@toolpath/dfm` keeps the feature vocabulary (`MILLING_RULES`, `TURNING_RULES`, now typed `FeatureVocabulary`) and the checker. Removed, with what replaces each:
+
+  - `DfmRule`, `DfmOp`, `DfmQuantity`, `RuleVocabulary`: `Rule`, `RuleOp`, `RuleQuantity` from `@toolpath/rules`; `FeatureVocabulary` for dfm's vocabularies.
+  - The rule functions (`makeRule`, `describeRule`, `parseRules`, `withMetric`, `withSubject`, `withOp`, `metricInfo`, `metricsForSubject`, `subjectLabel`, `takesNumber`, value and field helpers, `RULE_COLORS`, `colorValue`, `readColor`, `compareColors`), the pickers' choices (`subjectChoices`, `metricChoices`, `comparisonChoices`, `rangeLowChoices`, `rangeHighChoices`, `rangeEnd`, `OP_TITLES`, `LOW_TITLES`, `Choices`) and the rule-set file (`serializeRuleSet`, `parseRuleSetFile`, `llmRulePrompt`, `importNote`, `importError`, `FILE_KIND`): from `@toolpath/rules`, which takes the vocabulary as an argument (`makeRule(MILLING_RULES, 'hole', 'ld', 'mm')`, `parseRuleSetFile(text, [MILLING_RULES])`).
+  - `DfmSeverity`, `ruleSeverity`, `featureSeverities`, `CRITICAL_COLOR`, `WARNING_COLOR`: `featureColors(check)`, each required feature's worst colour as a palette id; `rankOf` and `colorValue` from `@toolpath/rules`.
+
+  New in `@toolpath/dfm`: `featureFlags(check, units, vocabulary)`, each required feature's broken rules as `{ color, words }`, worst first; `brokenRules` names a rule by its note where it has one. Also `featureIs`, whose optional tool families decide milled or drilled from the planned passes (a chamfer tool or corner rounder is neither; with none, the tip angle), and `featureMeasure`.
+
+  `@toolpath/ui`: `SeverityIcon` is removed. The Features tab of `BodyDfmResults` shows a dot and count per colour, worst first, read aloud as rule words and counts; `BodyFeatureRow.severity` becomes `flags` (each rule's colour and words, worst first), and the Rules tab names a rule by its note where it has one. `RuleList`, `ruleListKeys`, `RuleListProps` and `DfmRules` are removed: `RulesEditor` takes their place, and its optional `part` (`RulesEditorPart`: the check, features, sheets, what is chosen, `onInspect`, `onHover`) counts the features that break each rule and opens to them. New `RulesEditor` and `CopyRulePrompt` (an editor of one kind of rule exports under its vocabulary's file name; a new rule checked against a part starts as "any size"); the editor's `notes` shows each rule's sentence as the empty note's placeholder, with a pencil on hover and focus. Subjects beyond a picker's short list are grouped under their headings.
+
+  A rule-set file holds every target in one list. A feature rule's colour is written as its palette's `#rrggbb` and a tool or operation rule's as its palette id, so a reader from before targets (the CAD Viewer before ranked colours) imports the feature rules and skips the rest.
+
+### Patch Changes
+
+- Updated dependencies [32967e5]
+  - @toolpath/dfm@2.0.0
+
 ## 1.8.0
 
 ### Minor Changes

@@ -1,14 +1,15 @@
 /**
- * `@toolpath/dfm` — the DFM rules and the checker, with no React and no DOM:
- * what a rule is, how a part's features break it, and the rule-set file it is
- * shared in. The root entry and `/model` are this one barrel.
+ * `@toolpath/dfm` — the feature vocabulary and the part checker, with no
+ * React and no DOM: what a feature rule can say, and how a part's features
+ * break it. The rule model, palette, wording and rule-set files are
+ * `@toolpath/rules`', which these rules are written in. The root entry and
+ * `/model` are this one barrel.
  *
  * A named list, not `export *`: everything here is public for good once it
  * ships, so a helper becomes public only when an app needs it. The rule list,
- * feature panel and reach chart in `@toolpath/ui` count as an app: the rule
- * editing, field and unit helpers here are what those views read, and so are
- * their data types, pickers' choices, fold store and section drawing's
- * geometry, which a view in another renderer reads the same way.
+ * feature panel and reach chart in `@toolpath/ui` count as an app: the data
+ * types, fold store and section drawing's geometry here are what those views
+ * read, and a view in another renderer reads them the same way.
  */
 
 export {
@@ -27,6 +28,8 @@ export {
 } from './comparison-rows.js'
 export {
   checkPart,
+  featureIs,
+  featureMeasure,
   withSurroundedFaces,
   type DfmCheck,
   type DfmHit,
@@ -37,45 +40,12 @@ export {
   MILLING_RULES,
   PRESENCE_METRIC,
   QUICK_SUBJECTS,
-  takesNumber,
   type DfmMetric,
-  type DfmOp,
-  type DfmQuantity,
   type DfmSubject,
   type FactsKind,
+  type FeatureVocabulary,
   type RuleProcess,
-  type RuleVocabulary,
 } from './dfm-metrics.js'
-export {
-  CRITICAL_COLOR,
-  OPS,
-  RANGE_HIGHS,
-  RANGE_LOWS,
-  RULE_COLORS,
-  WARNING_COLOR,
-  compareColors,
-  describeRule,
-  formatMeasured,
-  fromField,
-  highOf,
-  lowOf,
-  makeRule,
-  metricInfo,
-  metricsForSubject,
-  opSymbol,
-  parseRules,
-  quantityUnit,
-  subjectLabel,
-  toField,
-  upperOf,
-  withMetric,
-  withOp,
-  withSubject,
-  type DfmRule,
-  type FieldOptions,
-  type RangeHigh,
-  type RangeLow,
-} from './dfm-rules.js'
 export {
   featureMeasurements,
   isSurfaceType,
@@ -96,9 +66,6 @@ export {
 } from './feature-sheet.js'
 export type {
   CandidateRowData,
-  Choice,
-  ChoiceGroup,
-  Choices,
   ComparedFace,
   ComparedFaceList,
   DfmRules,
@@ -111,16 +78,6 @@ export { MAX_DATASHEET_FIELDS, datasheetFields, type FeatureRecord } from './fea
 export { dfmFeatures, type DfmFeature, type ReportFeature } from './geometry.js'
 export { directionLabel } from './direction-label.js'
 export { featureRows, sameDepth, type FeatureRow } from './hole-groups.js'
-export {
-  LOW_TITLES,
-  OP_TITLES,
-  comparisonChoices,
-  rangeEnd,
-  rangeHighChoices,
-  rangeLowChoices,
-  type OpLabel,
-} from './ops.js'
-export { metricChoices, subjectChoices } from './options.js'
 export { readPinch, type ClearanceFit, type FeaturePinch, type PinchDisc } from './pinch.js'
 export { pinchLabel, pinchMark, type PinchMark } from './pinch-mark.js'
 export { placePinchTool, type FaceTriangles, type PlacedTool, type Vec3 } from './tool-frame.js'
@@ -141,16 +98,6 @@ export {
   readingText,
   type ReachReading,
 } from './reach-reading.js'
-export {
-  FILE_KIND,
-  importError,
-  importNote,
-  llmRulePrompt,
-  parseRuleSetFile,
-  serializeRuleSet,
-  type RuleSetFile,
-  type RuleSetRead,
-} from './rule-set-file.js'
 export { sectionGeometry, type SectionGeometry } from './section-geometry.js'
 export {
   AXIS_LABEL_HALF_PX,
@@ -175,12 +122,12 @@ export { lengthValue, unitLabel, type Units } from './units.js'
 export {
   bodiesByRule,
   combineBodyChecks,
-  featureSeverities,
+  featureColors,
+  featureFlags,
   featuresByType,
-  ruleSeverity,
   type BodyDfmCheck,
   type BodyDfmFeature,
   type BodyDfmViolation,
   type BodyDfmSummary,
-  type DfmSeverity,
+  type FeatureFlag,
 } from './body-checks.js'

@@ -11,14 +11,14 @@ import {
   type CandidateRowData,
   type ComparedFaceList,
   type FoldStore,
-  type RuleVocabulary,
+  type FeatureVocabulary,
   faceLetter,
 } from '@toolpath/dfm'
 
 /**
  * Up, down, Home and End through the candidates: put them on whatever holds
- * the list — the whole panel, or just the list — as `ruleListKeys` is put on
- * the rules. Each row is chosen as it is reached.
+ * the list — the whole panel, or just the list — as the rules editor puts its
+ * own on the rules. Each row is chosen as it is reached.
  */
 export const candidateListKeys = listKeys('candidates')
 
@@ -49,7 +49,7 @@ export interface CandidateListProps {
   look?: FeaturePanelLook
   folds?: FoldStore
   /** How the rows' features are named: milling where left out. */
-  vocabulary?: RuleVocabulary
+  vocabulary?: FeatureVocabulary
 }
 
 /** A compared face's letter, as a chip: filled for the face being read. */
@@ -140,7 +140,7 @@ const Row: FC<{
   onSelect: (tag: string) => void
   onHover?: (tag: string | null) => void
   look: ResolvedLook
-  vocabulary?: RuleVocabulary
+  vocabulary?: FeatureVocabulary
 }> = ({ row, chosen, onSelect, onHover, look, vocabulary }): ReactElement => {
   const { feature } = row
   const info = look.selected === 'info'

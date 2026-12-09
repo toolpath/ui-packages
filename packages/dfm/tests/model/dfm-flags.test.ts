@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   checkPart,
   featureComplexity,
+  featureIs,
+  featureMeasure,
   requiredTags,
   withSurroundedFaces,
   type DfmSources,
 } from '../../src/model/dfm-flags.js'
-import { metricsForSubject } from '../../src/model/dfm-metrics.js'
-import { RULE_COLORS, type DfmRule } from '../../src/model/dfm-rules.js'
+import { RULE_COLORS, type Rule } from '@toolpath/rules'
+import { metricInfo, metricsForSubject } from '../../src/model/dfm-metrics.js'
 import { featureSheet, type FeatureSheets } from '../../src/model/feature-sheet.js'
 import type { DfmFeature } from '../../src/model/geometry.js'
 
@@ -24,15 +26,17 @@ const feature = (tag: string, over: Partial<DfmFeature> = {}): DfmFeature => ({
   ...over,
 })
 
-const rule = (over: Partial<DfmRule> = {}): DfmRule => ({
-  id: over.metric ?? 'r',
-  subject: 'any',
-  metric: 'present',
-  op: 'gte',
-  value: 0,
-  color: YELLOW,
-  ...over,
-})
+const rule = (over: Partial<Rule> = {}): Rule =>
+  ({
+    id: over.metric ?? 'r',
+    target: 'feature',
+    subject: 'any',
+    metric: 'present',
+    op: 'gte',
+    value: 0,
+    color: YELLOW,
+    ...over,
+  }) as Rule
 
 /** The sources for a check: datasheets as the API sends them, cut down to sheets the same way the worker does. */
 const sourcesOf = (
@@ -64,7 +68,7 @@ const hole = (over: Record<string, unknown> = {}, facts: Record<string, unknown>
 })
 
 /** The tags a rule caught, required ones. */
-const caught = (features: DfmFeature[], sources: DfmSources, rules: DfmRule[]): string[][] =>
+const caught = (features: DfmFeature[], sources: DfmSources, rules: Rule[]): string[][] =>
   checkPart(features, sources, rules).byRule.map(({ tags }) => tags)
 
 describe('which features a subject names', () => {
@@ -198,9 +202,56 @@ describe('which features a subject names', () => {
   })
 })
 
+describe('milled or drilled, from the planned passes', () => {
+  const pointed = featureSheet(hole())
+  const flat = featureSheet(hole({}, { fullConeDeg: 180 }))
+  const is = (subject: string, sheet = pointed, families?: Iterable<string>) =>
+    featureIs(subject, 'blind_hole', sheet, families)
+
+  it('reads a drilled hole then chamfered as drilled only', () => {
+    expect(is('drilled', flat, ['drill', 'chamfer'])).toBe(true)
+    expect(is('milled', flat, ['drill', 'chamfer'])).toBe(false)
+    // A countersink or corner rounder breaks an edge too, and mills nothing.
+    expect(is('milled', flat, new Set(['tap', 'cornerRounding']))).toBe(false)
+    expect(is('hole', flat, ['drill', 'chamfer'])).toBe(true)
+  })
+
+  it('reads a hole a drill and an end mill both cut as both', () => {
+    for (const mill of ['flatEndmill', 'bullNose', 'ballEndmill', 'faceMill', 'keyseat']) {
+      expect(is('drilled', pointed, ['drill', mill])).toBe(true)
+      expect(is('milled', pointed, ['drill', mill])).toBe(true)
+    }
+    // An end mill alone mills even a pointed hole.
+    expect(is('drilled', pointed, ['flatEndmill'])).toBe(false)
+    expect(is('milled', pointed, ['flatEndmill'])).toBe(true)
+  })
+
+  it('reads a feature no pass cuts by its tip angle', () => {
+    for (const families of [undefined, [], ['chamfer']]) {
+      expect(is('drilled', pointed, families)).toBe(true)
+      expect(is('milled', pointed, families)).toBe(false)
+      expect(is('drilled', flat, families)).toBe(false)
+      expect(is('milled', flat, families)).toBe(true)
+    }
+  })
+})
+
+describe('featureMeasure', () => {
+  it('reads a feature’s figure for a measure, and null where nothing says', () => {
+    const features = [feature('h', { featureType: 'blind_hole', regionIdxs: [0, 1, 1] })]
+    const sources = sourcesOf({ h: hole() })
+    const measure = (key: string) =>
+      featureMeasure(metricInfo(key)!, features, features[0]!, sources)
+    expect(measure('diameter')).toEqual({ value: 5 })
+    expect(measure('faceCount')).toEqual({ value: 2 })
+    expect(measure('ld')).toMatchObject({ value: 8, drilling: true })
+    expect(measure('pinchDiameter')).toBeNull()
+  })
+})
+
 describe('how a metric is read, and when a rule abstains', () => {
   const one = [feature('p', { regionIdxs: [0] })]
-  const hit = (datasheet: unknown, over: Partial<DfmRule>): boolean =>
+  const hit = (datasheet: unknown, over: Partial<Rule>): boolean =>
     caught(one, sourcesOf({ p: datasheet }), [rule(over)])[0]?.length === 1
 
   it('abstains on a missing figure, an infinity, or a zero that is no measurement', () => {

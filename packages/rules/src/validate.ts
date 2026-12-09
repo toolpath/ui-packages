@@ -53,7 +53,11 @@ const readOne = (
     return { problem: problem(index, undefined, 'is not a rule.') }
   }
   const stored = raw as Record<string, unknown>
-  const subject = typeof stored.subject === 'string' ? stored.subject : ''
+  const named = typeof stored.subject === 'string' ? stored.subject : ''
+  // A subject taken out reads as the one that replaced it.
+  const subject = subjectInfo(named, vocabulary)
+    ? named
+    : (vocabulary.renamedSubjects?.[named] ?? named)
   if (!subjectInfo(subject, vocabulary)) {
     return { problem: problem(index, 'subject', 'flags something this set does not know.') }
   }

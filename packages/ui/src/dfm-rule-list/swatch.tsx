@@ -1,13 +1,18 @@
 import type { FC, KeyboardEvent, ReactElement, Ref } from 'react'
 import { cn } from '../common'
-import { RULE_COLORS } from '@toolpath/dfm'
+import { RULE_COLORS, colorValue, readColor, type RuleColor } from '@toolpath/rules'
 import { listKeys } from './list-keys'
 import { FOCUS_RING } from './styles'
 
 const swatchKeys = listKeys('swatches', 'horizontal')
 
 export interface SwatchProps {
+  /** A palette id, `red`, or a `#rrggbb`. */
   color: string
+  /**
+   * What the dot means, said for it: a clickable one's action, or a still
+   * one's rule words. A still dot without one is hidden from a screen reader.
+   */
   label?: string
   onClick?: () => void
   onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void
@@ -41,36 +46,44 @@ export const Swatch: FC<SwatchProps> = ({
         'cursor-pointer hover:ring-2 hover:ring-gray-300 dark:hover:ring-zinc-500',
         FOCUS_RING,
       )}
-      style={{ backgroundColor: color }}
+      style={{ backgroundColor: colorValue(color) }}
     />
   ) : (
-    <span aria-hidden className={dot} style={{ backgroundColor: color }} />
+    <span
+      {...(label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': true })}
+      className={dot}
+      style={{ backgroundColor: colorValue(color) }}
+    />
   )
 }
 
 /** The palette's colours, to choose one. */
-export const ColorPicker: FC<{ value: string; onChange: (color: string) => void }> = ({
-  value,
-  onChange,
-}): ReactElement => (
-  <div className="flex flex-wrap items-center gap-1.5 py-1" onKeyDown={swatchKeys}>
-    {RULE_COLORS.map((each) => (
-      <button
-        key={each.value}
-        type="button"
-        data-list-item="swatches"
-        aria-label={each.name}
-        aria-pressed={value === each.value}
-        title={each.name}
-        autoFocus={value === each.value}
-        onClick={() => onChange(each.value)}
-        className={cn(
-          'size-5 cursor-pointer rounded-full ring-1 ring-black/10 outline-none focus-visible:ring-2 focus-visible:ring-info dark:ring-white/15',
-          value === each.value &&
-            'ring-2 ring-gray-600 ring-offset-1 dark:ring-zinc-100 dark:ring-offset-zinc-900',
-        )}
-        style={{ backgroundColor: each.value }}
-      />
-    ))}
-  </div>
-)
+export const ColorPicker: FC<{
+  value: string
+  onChange: (color: string) => void
+  palette?: readonly RuleColor[]
+}> = ({ value, onChange, palette = RULE_COLORS }): ReactElement => {
+  const chosen = readColor(value, palette)
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 py-1" onKeyDown={swatchKeys}>
+      {palette.map((each) => (
+        <button
+          key={each.id}
+          type="button"
+          data-list-item="swatches"
+          aria-label={each.name}
+          aria-pressed={chosen === each.id}
+          title={each.name}
+          autoFocus={chosen === each.id}
+          onClick={() => onChange(each.id)}
+          className={cn(
+            'size-5 cursor-pointer rounded-full ring-1 ring-black/10 outline-none focus-visible:ring-2 focus-visible:ring-info dark:ring-white/15',
+            chosen === each.id &&
+              'ring-2 ring-gray-600 ring-offset-1 dark:ring-zinc-100 dark:ring-offset-zinc-900',
+          )}
+          style={{ backgroundColor: each.value }}
+        />
+      ))}
+    </div>
+  )
+}

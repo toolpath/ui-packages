@@ -1,6 +1,7 @@
 import { useEffect, useState, type FC, type ReactElement } from 'react'
 import { cn } from '../common'
-import { fromField, toField, type DfmMetric, type Units } from '@toolpath/dfm'
+import { fromField, toField } from '@toolpath/rules'
+import type { DfmMetric, Units } from '@toolpath/dfm'
 import { WORD } from './styles'
 
 interface ValueFieldProps {

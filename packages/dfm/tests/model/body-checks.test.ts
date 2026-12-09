@@ -1,29 +1,28 @@
 import { describe, expect, it } from 'vitest'
+import { colorValue, describeRule, rankOf, type Rule } from '@toolpath/rules'
 import {
   bodiesByRule,
   combineBodyChecks,
-  CRITICAL_COLOR,
-  featureSeverities,
+  featureColors,
+  featureFlags,
   featuresByType,
-  metricInfo,
-  ruleSeverity,
-  WARNING_COLOR,
+  MILLING_RULES,
   type BodyDfmCheck,
   type DfmCheck,
   type DfmFeature,
   type DfmHit,
-  type DfmRule,
 } from '../../src/index.js'
 
-const rule: DfmRule = {
+const rule: Rule = {
   id: 'rule',
+  target: 'feature',
   subject: 'holes',
   metric: 'diameter',
   op: 'lt',
   value: 5,
   color: '#ff0000',
 }
-const other: DfmRule = { ...rule, id: 'other', color: WARNING_COLOR }
+const other: Rule = { ...rule, id: 'other', color: 'yellow' }
 
 const feature = (tag: string, featureType = 'through_hole'): DfmFeature => ({
   tag,
@@ -32,8 +31,8 @@ const feature = (tag: string, featureType = 'through_hole'): DfmFeature => ({
   machiningDirection: { x: 0, y: 0, z: 1 },
   regionIdxs: [0],
 })
-const hitOf = (of: DfmRule, value = 1): DfmHit => {
-  const metric = metricInfo(of.metric)
+const hitOf = (of: Rule, value = 1): DfmHit => {
+  const metric = MILLING_RULES.metrics.find((each) => each.key === of.metric)
   if (!metric) {
     throw new Error('no such metric')
   }
@@ -126,30 +125,58 @@ describe('body DFM aggregation', () => {
   })
 })
 
-describe('rule and feature severity', () => {
-  it('is critical for the critical colour in any case, and a warning otherwise', () => {
-    expect(ruleSeverity({ ...rule, color: CRITICAL_COLOR })).toBe('critical')
-    expect(ruleSeverity({ ...rule, color: CRITICAL_COLOR.toUpperCase() })).toBe('critical')
-    expect(ruleSeverity({ ...rule, color: WARNING_COLOR })).toBe('warning')
-  })
-  it('takes the worst rule a feature breaks, whatever the order', () => {
-    const critical = { ...rule, id: 'critical', color: CRITICAL_COLOR }
+describe('featureColors', () => {
+  it('gives each required feature the worst colour it breaks, as a palette id', () => {
+    const red = { ...rule, id: 'red', color: 'red' }
+    const amber = { ...rule, id: 'amber', color: 'amber' }
     const check = checkOf(
       [],
       new Map([
-        ['a', [hitOf(other), hitOf(critical)]],
-        ['b', [hitOf(critical), hitOf(other)]],
-        ['c', [hitOf(other)]],
+        ['a', [hitOf(other), hitOf(red)]],
+        ['b', [hitOf(red), hitOf(other)]],
+        ['c', [hitOf(other), hitOf(amber)]],
         ['d', []],
-        ['e', [hitOf(critical)]],
+        ['e', [hitOf(red)]],
       ]),
       new Set(['a', 'b', 'c', 'd']),
     )
-    expect([...featureSeverities(check)]).toEqual([
-      ['a', 'critical'],
-      ['b', 'critical'],
-      ['c', 'warning'],
+    // Rule order does not matter; a clean feature and one some other reading stands in for are left out.
+    expect([...featureColors(check)]).toEqual([
+      ['a', 'red'],
+      ['b', 'red'],
+      ['c', 'amber'],
     ])
+    expect(rankOf(featureColors(check).get('c')!)).toBe(2)
+    expect(colorValue(featureColors(check).get('a')!)).toBe('#b91c1c')
+  })
+
+  it('reads a colour saved as a palette hex as its id', () => {
+    const saved = { ...rule, id: 'saved', color: '#EA580C' }
+    const check = checkOf([], new Map([['a', [hitOf(saved)]]]), new Set(['a']))
+    expect(featureColors(check).get('a')).toBe('orange')
+  })
+})
+
+describe('featureFlags', () => {
+  it('lists each required feature’s rules worst first, as colour and words', () => {
+    const red = { ...rule, id: 'red', color: 'red', note: '  Too slender  ' }
+    const check = checkOf(
+      [],
+      new Map([
+        ['a', [hitOf(other), hitOf(red)]],
+        ['b', [hitOf({ ...rule, color: '#EA580C' })]],
+        ['c', [hitOf(red)]],
+      ]),
+      new Set(['a', 'b']),
+    )
+    const flags = featureFlags(check, 'mm', MILLING_RULES)
+    // Palette order whatever the hits' order; a note replaces the sentence; a feature some other reading stands in for is left out.
+    expect([...flags.keys()]).toEqual(['a', 'b'])
+    expect(flags.get('a')).toEqual([
+      { color: 'red', words: 'Too slender' },
+      { color: 'yellow', words: describeRule(other, 'mm', MILLING_RULES) },
+    ])
+    expect(flags.get('b')?.[0]?.color).toBe('orange')
   })
 })
 

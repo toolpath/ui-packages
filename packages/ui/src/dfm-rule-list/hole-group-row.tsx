@@ -1,7 +1,8 @@
 import { useRef, useState, type FC, type ReactElement } from 'react'
 import { CaretRightIcon } from '@phosphor-icons/react'
 import { cn } from '../common'
-import { featureTypeLabel, formatMeasured, type FeatureRow } from '@toolpath/dfm'
+import { formatMeasured } from '@toolpath/rules'
+import { featureTypeLabel, type FeatureRow } from '@toolpath/dfm'
 import {
   FEATURE_ROW,
   FeatureButton,

@@ -1,68 +1,119 @@
-import { useRef, useState, type FC, type KeyboardEvent, type ReactElement } from 'react'
+import {
+  useRef,
+  useState,
+  type FC,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import { CaretRightIcon, TrashIcon } from '@phosphor-icons/react'
-import { IconButton } from '../icon-button'
+import type { Rule, RuleColor, RuleVocabulary, Units } from '@toolpath/rules'
+import type {
+  DfmCheck,
+  DfmFeature,
+  FeatureSheets,
+  FeatureVocabulary,
+  RuleResult,
+} from '@toolpath/dfm'
+import { Button } from '../button'
 import { cn } from '../common'
-import { type RuleResult, type RuleVocabulary, type DfmRule } from '@toolpath/dfm'
 import { FeatureRows } from './feature-rows'
+import { NoteField } from './note-field'
 import { RuleSentence } from './rule-sentence'
 import { FOCUS_RING } from './styles'
 import { ColorPicker, Swatch } from './swatch'
-import type { RuleListProps } from './types'
+import type { Hovered } from './types'
 
-interface RowProps extends Omit<RuleListProps, 'rules' | 'vocabulary'> {
-  rule: DfmRule
-  vocabulary: RuleVocabulary
+/** The part a rule is checked against, and what is chosen on it: what makes a row count and open. */
+export interface RowPart {
   result: RuleResult | null
+  /** The check has not come back yet. */
   checking: boolean
-  /** The check is in, nothing breaks it and it is not the rule just added (`ListedRule.quiet`): dimmed. */
+  /** The check is in, nothing breaks it and it is not the rule just added: dimmed. */
   quiet: boolean
   open: boolean
+  onToggle: () => void
+  check: DfmCheck | null
+  features: readonly DfmFeature[] | null
+  sheets: FeatureSheets | null
+  selected: string | null
+  selectedGroup: readonly string[] | null
+  onInspect: (tag: string, group?: readonly string[]) => void
+  onHover: (hovered: Hovered) => void
+  vocabulary: FeatureVocabulary
+}
+
+interface RowProps {
+  rule: Rule
+  units: Units
+  vocabulary: RuleVocabulary
+  palette: readonly RuleColor[]
+  onChange: (rule: Rule) => void
+  onRemove: () => void
   /** A rule just added: its first word takes focus, ready to change. */
   focusOnMount: boolean
-  onToggle: () => void
-  onChange: (rule: DfmRule) => void
-  onRemove: () => void
+  /** Before the rule's colour. */
+  lead?: ReactNode
+  /** After the rule's sentence, or under it. */
+  details?: ReactNode
+  /** Details on the sentence's row, wrapping only when there is no room. */
+  detailsInline: boolean
+  /** The rule is shown dimmed: turned off. */
+  dimmed: boolean
+  /** The empty note's placeholder; no note field where left out. */
+  notePlaceholder?: string
+  disabled: boolean
+  /** The part it is checked against; a rule with none has no count and opens to nothing. */
+  part?: RowPart
 }
 
 /** A rule's own controls, which keep their clicks rather than opening the row. */
 const isControl = (target: EventTarget): boolean =>
   target instanceof Element && target.closest('button, select, input, a') !== null
 
-/** One rule: its colour, its sentence, how many features break it, and those features once opened. */
+/**
+ * One rule: its colour, its sentence, its note, and — where there is a part to
+ * check it against — how many features break it, and those features once
+ * opened. The editor's row for every kind of rule.
+ */
 export const RuleRow: FC<RowProps> = ({
   rule,
-  result,
-  checking,
-  quiet,
-  open,
-  focusOnMount,
-  onToggle,
-  onChange,
-  onRemove,
-  check,
-  features,
-  sheets,
   units,
   vocabulary,
-  ...list
+  palette,
+  onChange,
+  onRemove,
+  focusOnMount,
+  lead,
+  details,
+  detailsInline,
+  dimmed,
+  notePlaceholder,
+  disabled,
+  part,
 }): ReactElement => {
   const [picking, setPicking] = useState(false)
   const swatchRef = useRef<HTMLButtonElement>(null)
-  const count = result?.tags.length ?? 0
+  const count = part?.result?.tags.length ?? 0
   // Readings that break it but are not required: listed under the rule, not counted or shown on the badge.
-  const others = result?.otherTags.length ?? 0
-  const canOpen = count + others > 0
+  const others = part?.result?.otherTags.length ?? 0
+  const canOpen = part !== undefined && count + others > 0
 
   /** On the swatch, the row's stop in the list: right opens the rule, or steps into it; left shuts it. */
   const onRowKey = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (!part) {
+      return
+    }
     if (event.key === 'ArrowRight' && canOpen) {
       event.preventDefault()
-      if (!open) onToggle()
-      else
+      if (!part.open) {
+        part.onToggle()
+      } else {
         event.currentTarget.closest('li')?.querySelector<HTMLElement>('[data-feature-row]')?.focus()
-    } else if (event.key === 'ArrowLeft' && open) {
+      }
+    } else if (event.key === 'ArrowLeft' && part.open) {
       event.preventDefault()
-      onToggle()
+      part.onToggle()
     }
   }
 
@@ -70,8 +121,9 @@ export const RuleRow: FC<RowProps> = ({
     <li
       className={cn(
         'group/rule',
+        dimmed && 'opacity-55',
         // Nothing on the part breaks it: dimmed, until pointed at or worked in.
-        quiet && 'opacity-55 transition-opacity focus-within:opacity-100 hover:opacity-100',
+        part?.quiet && 'opacity-55 transition-opacity focus-within:opacity-100 hover:opacity-100',
       )}
     >
       {/*
@@ -81,76 +133,96 @@ export const RuleRow: FC<RowProps> = ({
       */}
       <div
         onClick={(event) => {
-          if (canOpen && !isControl(event.target)) onToggle()
+          if (part && canOpen && !isControl(event.target)) {
+            part.onToggle()
+          }
         }}
         className={cn(
           'flex items-start gap-1.5 rounded py-1 pr-1.5 hover:bg-gray-50 dark:hover:bg-zinc-800/60',
           canOpen && 'cursor-pointer',
         )}
       >
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={open ? 'Hide features' : 'Show features'}
-          disabled={!canOpen}
-          onClick={onToggle}
-          className={cn(
-            'flex size-7 shrink-0 items-center justify-center rounded text-gray-400 dark:text-zinc-400',
-            canOpen
-              ? 'cursor-pointer hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-zinc-700 dark:hover:text-zinc-100'
-              : 'invisible',
-          )}
-        >
-          <CaretRightIcon
-            weight="bold"
-            className={cn('size-4 transition-transform duration-150', open && 'rotate-90')}
-          />
-        </button>
+        {lead}
+        {part ? (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={part.open ? 'Hide features' : 'Show features'}
+            disabled={!canOpen}
+            onClick={part.onToggle}
+            className={cn(
+              'flex size-7 shrink-0 items-center justify-center rounded text-gray-400 dark:text-zinc-400',
+              canOpen
+                ? 'cursor-pointer hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-zinc-700 dark:hover:text-zinc-100'
+                : 'invisible',
+            )}
+          >
+            <CaretRightIcon
+              weight="bold"
+              className={cn('size-4 transition-transform duration-150', part.open && 'rotate-90')}
+            />
+          </button>
+        ) : null}
         <Swatch
           ref={swatchRef}
           color={rule.color}
           label="Change colour"
           onClick={() => setPicking((was) => !was)}
           onKeyDown={onRowKey}
-          listItem="rules"
-          className="mt-1.5"
+          listItem={part ? 'rules' : undefined}
+          className={cn('mt-1.5', dimmed && 'opacity-40')}
         />
-        <RuleSentence
-          rule={rule}
-          units={units}
-          vocabulary={vocabulary}
-          onChange={onChange}
-          autoFocus={focusOnMount}
-        />
+        <div
+          className={cn(
+            'min-w-0 flex-1',
+            detailsInline && 'flex flex-wrap items-center gap-x-3 gap-y-1',
+          )}
+        >
+          <RuleSentence
+            rule={rule}
+            units={units}
+            vocabulary={vocabulary}
+            onChange={onChange}
+            autoFocus={focusOnMount}
+          />
+          {notePlaceholder !== undefined ? (
+            <NoteField
+              note={rule.note ?? ''}
+              placeholder={notePlaceholder}
+              onChange={(note) => onChange({ ...rule, note })}
+            />
+          ) : null}
+          {details}
+        </div>
         {/* The count, one size for every rule; remove floats to its left on hover, taking no room of its own. */}
         <div className="relative mt-1 shrink-0">
-          <IconButton
+          <Button
+            variant="secondary"
             aria-label="Remove rule"
-            variant="muted"
-            size="sm"
+            disabled={disabled}
             onClick={onRemove}
-            className={cn(
-              'absolute top-1/2 right-full mr-1 -translate-y-1/2 bg-white dark:bg-zinc-800',
-              'pointer-events-none opacity-0 transition-opacity',
-              'group-focus-within/rule:pointer-events-auto group-focus-within/rule:opacity-100',
-              'group-hover/rule:pointer-events-auto group-hover/rule:opacity-100',
-            )}
+            className="pointer-events-none absolute top-1/2 right-full mr-1 -translate-y-1/2 opacity-0 transition-opacity group-focus-within/rule:pointer-events-auto group-focus-within/rule:opacity-100 group-hover/rule:pointer-events-auto group-hover/rule:opacity-100"
           >
             <TrashIcon weight="bold" />
-          </IconButton>
-          <CountPill
-            count={count}
-            others={others}
-            checking={checking}
-            open={open}
-            canOpen={canOpen}
-            onToggle={onToggle}
-          />
+          </Button>
+          {part ? (
+            <CountPill
+              count={count}
+              others={others}
+              checking={part.checking}
+              open={part.open}
+              canOpen={canOpen}
+              onToggle={part.onToggle}
+            />
+          ) : (
+            <span aria-hidden className="block h-5 w-8" />
+          )}
         </div>
       </div>
       {picking ? (
         <div className="pb-1 pl-[34px]">
           <ColorPicker
+            palette={palette}
             value={rule.color}
             onChange={(color) => {
               onChange({ ...rule, color })
@@ -160,18 +232,21 @@ export const RuleRow: FC<RowProps> = ({
           />
         </div>
       ) : null}
-      {open && result && check && features && sheets ? (
+      {part?.open && part.result && part.check && part.features && part.sheets ? (
         <FeatureRows
           rule={rule}
-          tags={result.tags}
-          otherTags={result.otherTags}
-          check={check}
-          features={features}
-          sheets={sheets}
+          tags={part.result.tags}
+          otherTags={part.result.otherTags}
+          check={part.check}
+          features={part.features}
+          sheets={part.sheets}
           units={units}
-          vocabulary={vocabulary}
+          vocabulary={part.vocabulary}
+          selected={part.selected}
+          selectedGroup={part.selectedGroup}
+          onInspect={part.onInspect}
+          onHover={part.onHover}
           onBack={() => swatchRef.current?.focus()}
-          {...list}
         />
       ) : null}
     </li>

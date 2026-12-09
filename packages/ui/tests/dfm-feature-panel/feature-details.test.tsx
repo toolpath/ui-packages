@@ -1,13 +1,8 @@
+import { RULE_COLORS } from '@toolpath/rules'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FeatureDetails, type FeatureDetailsProps, type PopOutWindowProps } from '../../src'
-import {
-  RULE_COLORS,
-  TURNING_RULES,
-  featureProfile,
-  type BrokenRule,
-  type Measurement,
-} from '@toolpath/dfm'
+import { TURNING_RULES, featureProfile, type BrokenRule, type Measurement } from '@toolpath/dfm'
 
 const [RED = ''] = RULE_COLORS.map((each) => each.value)
 

@@ -2,17 +2,14 @@ import { render, screen, fireEvent, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import {
   combineBodyChecks,
-  CRITICAL_COLOR,
-  makeRule,
-  metricInfo,
+  MILLING_RULES,
   TURNING_RULES,
-  WARNING_COLOR,
   type BodyDfmCheck,
   type BodyDfmSummary,
   type DfmCheck,
   type DfmHit,
-  type DfmRule,
 } from '@toolpath/dfm'
+import { colorValue, makeRule, metricInfo, ruleWords, type Rule } from '@toolpath/rules'
 import { BodyDfmResults } from '../src/body-dfm-results'
 
 describe('combined body results', () => {
@@ -107,8 +104,16 @@ describe('combined body results', () => {
   })
 
   it('lists each rule with its count across bodies, opening into bodies and their features', () => {
-    const broken = { ...makeRule('hole', 'diameter', 'mm'), id: 'small', color: '#ef4444' }
-    const kept = { ...makeRule('pocket', 'depth', 'mm'), id: 'deep', color: '#f59e0b' }
+    const broken = {
+      ...makeRule(MILLING_RULES, 'hole', 'diameter', 'mm'),
+      id: 'small',
+      color: '#ef4444',
+    }
+    const kept = {
+      ...makeRule(MILLING_RULES, 'pocket', 'depth', 'mm'),
+      id: 'deep',
+      color: '#f59e0b',
+    }
     const feature = (tag: string, number: number) => ({
       tag,
       number,
@@ -192,10 +197,18 @@ describe('combined body results', () => {
           tag: 'h1',
           label: 'Blind hole',
           facts: ['⌀ 6 mm', 'depth 12 mm'],
-          severity: 'critical' as const,
+          flags: [
+            { color: 'red', words: 'Too small to drill' },
+            { color: 'yellow', words: 'Deep' },
+          ],
         },
-        { tag: 'h2', label: 'Through hole', facts: ['⌀ 3 mm'], severity: 'warning' as const },
-        { tag: 'h3', label: 'Through hole', facts: [], severity: null },
+        {
+          tag: 'h2',
+          label: 'Through hole',
+          facts: ['⌀ 3 mm'],
+          flags: [{ color: 'yellow', words: 'Deep' }],
+        },
+        { tag: 'h3', label: 'Through hole', facts: [], flags: [] },
       ],
     }
     const focus = vi.fn()
@@ -214,8 +227,9 @@ describe('combined body results', () => {
     const bodies = screen.getByRole('list', { name: 'Features by body' })
     const bodyA = within(bodies).getByRole('button', { name: /^Body a/ })
     expect(bodyA).toHaveTextContent('3 features')
-    expect(within(bodyA).getByTitle('1 breaking a critical rule')).toBeVisible()
-    expect(within(bodyA).getByTitle('1 breaking a rule')).toBeVisible()
+    expect(within(bodyA).getByTitle('1 · Too small to drill')).toHaveTextContent('1')
+    expect(within(bodyA).getByTitle('1 · Deep')).toHaveTextContent('1')
+    expect(bodyA).toHaveAccessibleName(/Rules: 1 · Too small to drill; 1 · Deep/)
     fireEvent.pointerMove(bodyA)
     expect(focus).toHaveBeenLastCalledWith({ bodyId: 'a', group: null, tag: null })
     fireEvent.click(bodyA)
@@ -224,7 +238,7 @@ describe('combined body results', () => {
     expect(focus).toHaveBeenLastCalledWith({ bodyId: 'a', group: 'holes', tag: null })
     fireEvent.click(group)
     const hole = within(bodies).getByRole('button', { name: /Blind hole/ })
-    expect(within(hole).getByLabelText('Critical flag')).toBeInTheDocument()
+    expect(within(hole).getByRole('img')).toHaveAccessibleName('Rules: Too small to drill; Deep')
     expect(hole).toHaveTextContent('⌀ 6 mm · depth 12 mm')
     fireEvent.pointerMove(hole)
     expect(focus).toHaveBeenLastCalledWith({ bodyId: 'a', group: 'holes', tag: 'h1' })
@@ -241,10 +255,10 @@ describe('combined body results', () => {
     machiningDirection: { x: 0, y: 0, z: 1 },
     regionIdxs: [0],
   })
-  const checkFor = (rules: Array<[DfmRule, Array<string>]>): DfmCheck => {
+  const checkFor = (rules: Array<[Rule, Array<string>]>): DfmCheck => {
     const hitsByTag = new Map<string, Array<DfmHit>>()
     for (const [rule, tags] of rules) {
-      const metric = metricInfo(rule.metric)!
+      const metric = metricInfo(rule.metric, MILLING_RULES)!
       for (const tag of tags) {
         hitsByTag.set(tag, [...(hitsByTag.get(tag) ?? []), { rule, metric, value: 1 }])
       }
@@ -257,12 +271,18 @@ describe('combined body results', () => {
       paintedWhole: new Map(),
     }
   }
-  const critical: DfmRule = {
-    ...makeRule('hole', 'diameter', 'mm'),
+  const critical: Rule = {
+    ...makeRule(MILLING_RULES, 'hole', 'diameter', 'mm'),
     id: 'c',
-    color: CRITICAL_COLOR,
+    color: 'red',
+    note: 'Needs a smaller drill',
   }
-  const amber: DfmRule = { ...makeRule('hole', 'depth', 'mm'), id: 'w', color: WARNING_COLOR }
+  const amber: Rule = {
+    ...makeRule(MILLING_RULES, 'hole', 'featureDepth', 'mm'),
+    id: 'w',
+    color: 'amber',
+  }
+  const amberWords = ruleWords(amber, 'mm', MILLING_RULES)
 
   it('marks fallback-grouped features by the worst rule they break', () => {
     const body: BodyDfmCheck = {
@@ -291,25 +311,27 @@ describe('combined body results', () => {
     )
     const bodies = screen.getByRole('list', { name: 'Features by body' })
     const bodyRow = within(bodies).getByRole('button', { name: /^Body a/ })
-    expect(within(bodyRow).getByTitle('2 breaking a critical rule')).toBeVisible()
-    expect(within(bodyRow).getByTitle('1 breaking a rule')).toBeVisible()
-    expect(bodyRow).toHaveTextContent('2 breaking a critical rule')
+    // A dot and count per colour, the worst first, each feature once under its worst rule.
+    const red = within(bodyRow).getByTitle('2 · Needs a smaller drill')
+    const amberCount = within(bodyRow).getByTitle(`1 · ${amberWords}`)
+    expect(red).toHaveTextContent('2')
+    expect(amberCount).toHaveTextContent('1')
+    expect(red.compareDocumentPosition(amberCount) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Said as rule words and counts: never a rank word or a colour's name.
+    expect(bodyRow).toHaveAccessibleName(
+      expect.stringContaining(`Rules: 2 · Needs a smaller drill; 1 · ${amberWords}`),
+    )
+    expect(bodyRow.textContent).not.toMatch(/critical|warning|flagged|red|amber|yellow/i)
     fireEvent.click(bodyRow)
     fireEvent.click(within(bodies).getByRole('button', { name: /^Blind hole/ }))
     const mark = (name: RegExp) =>
-      within(within(bodies).getByRole('button', { name })).queryByLabelText(/flag/i)
-    expect(mark(/Blind hole 1/)).toHaveAccessibleName('Critical flag')
-    expect(mark(/Blind hole 4/)).toHaveAccessibleName('Critical flag')
-    expect(
-      within(within(bodies).getByRole('button', { name: /Blind hole 2/ })).getByLabelText(
-        'Flagged',
-      ),
-    ).toBeInTheDocument()
-    expect(
-      within(within(bodies).getByRole('button', { name: /Blind hole 3/ })).queryByLabelText(
-        /flag/i,
-      ),
-    ).toBeNull()
+      within(within(bodies).getByRole('button', { name })).queryByRole('img')
+    expect(mark(/Blind hole 1/)).toHaveAccessibleName(`Rules: Needs a smaller drill; ${amberWords}`)
+    expect(mark(/Blind hole 1/)).toHaveStyle({ backgroundColor: colorValue('red') })
+    expect(mark(/Blind hole 4/)).toHaveAccessibleName('Rules: Needs a smaller drill')
+    expect(mark(/Blind hole 2/)).toHaveAccessibleName(`Rules: ${amberWords}`)
+    expect(mark(/Blind hole 2/)).toHaveStyle({ backgroundColor: colorValue('amber') })
+    expect(mark(/Blind hole 3/)).toBeNull()
   })
 
   it('shows no groups under a body that goes back to checking', () => {
@@ -372,6 +394,32 @@ describe('combined body results', () => {
     rerender(view({ ...body, check: checkFor([]) }))
     expect(screen.queryByRole('button', { name: /^Body a/ })).toBeNull()
     expect(within(rules).getAllByRole('button')[0]!).toBeDisabled()
+  })
+
+  it('names a rule by its note in the Rules tab, else its sentence', () => {
+    const body: BodyDfmCheck = {
+      id: 'a',
+      label: 'Body a',
+      status: 'ready',
+      check: checkFor([
+        [critical, ['h1']],
+        [amber, ['h1']],
+      ]),
+      features: [holeFeature('h1', 1)],
+    }
+    render(
+      <BodyDfmResults
+        summary={combineBodyChecks([body], [critical, amber])}
+        tab="rules"
+        units="mm"
+        onInspect={() => {}}
+      />,
+    )
+    const [first, second] = within(screen.getByRole('list', { name: 'Rules' })).getAllByRole(
+      'button',
+    )
+    expect(first).toHaveTextContent('Needs a smaller drill')
+    expect(second).toHaveTextContent(amberWords)
   })
 
   it('lets go of the pointer when the results unmount', () => {
