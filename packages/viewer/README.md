@@ -866,8 +866,12 @@ const labelled = {
 ### `<ViewCube>`, `<Grid>`, and `<Axes>`
 
 `ViewCube` defaults to `alignment="top-right"` and `margin={[80, 80]}` (pixels).
-`onViewChange` receives a `ViewName`, including diagonal names. Its theme controls
-cube colors. Grid chooses a step from part size unless you supply `step`/`extent`;
+Clicking a face, edge or corner eases the camera there and frames the part; it
+lands at once for somebody who asks for less motion, and a drag or the wheel stops
+it where it is. `onViewChange` receives a `ViewName`, including diagonal names,
+once the camera arrives. Dragging the cube orbits the part, and a drag let go
+within 12° of a standard view squares onto it, keeping the zoom; `dragToOrbit={false}`
+turns that off. Its theme controls cube colors. Grid chooses a step from part size unless you supply `step`/`extent`;
 it accepts `color` and `opacity` (default 0.35). Axes has a `size` in millimetres
 (default 25). These controls/reference objects do not enlarge normal part framing.
 
@@ -1314,7 +1318,7 @@ colors are `DIRECTION_COLORS`, each the most different from those before it.
 Part keys include `part`, `partEmissive`, `hover`, `highlight`, `picked`, `edge`,
 `edgeOpacity`, and `sharpCorner`. Section keys include `sectionCap`, `sectionHatch`,
 `sectionOutline`, `sectionHandle`, and `sectionHandleOutline`. `ToolMarks` uses
-`measure` (`measureSnap` is unused and deprecated); cube keys are `cube`, `cubeEdge`, and `cubeLabel`.
+`measure` (`measureSnap` is unused and deprecated); cube keys are `cube`, `cubeEdge`, `cubeLabel`, and `cubeHover`.
 The canvas background comes from the wrapper/parent, independently of those colors.
 `labels` (optional, CSS colour strings) styles scene labels on React Native, where
 there is no DOM to style; see [React Native (Expo)](#react-native-expo).

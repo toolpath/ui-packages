@@ -54,6 +54,8 @@ interface TouchState {
   ops: TouchOps
   /** The canvas's `invalidate`, once it exists: a touch on a demand canvas asks for a frame. */
   invalidate: (() => void) | null
+  /** Whether the camera is held by a drag in the scene: the view cube's, or the section handle's. */
+  held: (() => boolean) | null
 }
 
 const TouchOrbitContext = createContext<TouchState | null>(null)
@@ -92,6 +94,7 @@ export const ViewerFrame = ({
       orbit: createTouchOrbit(),
       ops: createTouchOps(),
       invalidate: null,
+      held: null,
     }),
     [],
   )
@@ -128,6 +131,13 @@ export const ViewerFrame = ({
       kind === 'start' ? startedInFrame(changed, size.current) : changed,
       touches.map(point),
     )
+    // Dropped as it happens, not only when applied: a frame comes after the
+    // drag has let go, and what it queued would move the camera then, ending
+    // whatever the release started.
+    if (touch.held?.()) {
+      touch.orbit.reset()
+      return
+    }
     const ops = touch.orbit.update(fingers)
     if (ops.length === 0) return
     touch.ops.push(ops)
@@ -201,6 +211,14 @@ const TouchBridge = () => {
     if (!touch) return undefined
     return holdInvalidate(touch, () => invalidate())
   }, [invalidate, touch])
+
+  useEffect(() => {
+    if (!touch || !isTouchControls(controls)) return undefined
+    touch.held = () => !controls.enabled
+    return () => {
+      touch.held = null
+    }
+  }, [controls, touch])
 
   useFrame(() => {
     if (!touch) return

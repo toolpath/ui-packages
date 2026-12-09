@@ -56,15 +56,11 @@ export interface ViewerTheme {
   readonly measure: number
   /** @deprecated Unused since `<MeasureTool>` stopped drawing its own snap indicator. */
   readonly measureSnap: number
-  /**
-   * The view cube's panels, the lines between them, and its face names. A
-   * hovered panel takes {@link ViewerTheme.hover}, the same color the part uses
-   * — the cube is a control, and one hover color across the viewport is one
-   * thing to learn.
-   */
+  /** The view cube's faces, its edges, its face names, and what the pointer is on. */
   readonly cube: number
   readonly cubeEdge: number
   readonly cubeLabel: number
+  readonly cubeHover: number
   /**
    * Scene labels drawn over a React Native canvas, which has no DOM for an
    * application stylesheet to reach: their text, fill, border and size. A
@@ -182,9 +178,10 @@ export const DEFAULT_THEME: ViewerTheme = {
   sectionHandleOutline: 0x3c4051,
   measure: MEASURE,
   measureSnap: 0xbfd7ff,
-  cube: 0xd6d9e2,
+  cube: 0xe4e5e9,
   cubeEdge: 0x71768d,
   cubeLabel: 0x3c4051,
+  cubeHover: 0xa6cdf5,
   labels: DEFAULT_LABELS,
 }
 
@@ -225,6 +222,7 @@ export function themesEqual(a: ViewerTheme, b: ViewerTheme): boolean {
     a.cube === b.cube &&
     a.cubeEdge === b.cubeEdge &&
     a.cubeLabel === b.cubeLabel &&
+    a.cubeHover === b.cubeHover &&
     labelsEqual(a.labels, b.labels)
   )
 }

@@ -4,7 +4,11 @@ import type { Vec3 } from '../src/model/types.js'
 import {
   CHAMFER,
   VIEW_NAMES,
+  FACE_REGION,
   cubeZones,
+  nearestView,
+  regionGeometry,
+  sameRoll,
   onViewCube,
   panelGeometry,
   squaredUp,
@@ -221,5 +225,72 @@ describe('onViewCube', () => {
     const place = { alignment: 'bottom-left', margin: [100, 60] } as const
     expect(onViewCube({ x: 100, y: 540 }, viewport, place)).toBe(true)
     expect(onViewCube({ x: 720, y: 80 }, viewport, place)).toBe(false)
+  })
+})
+
+describe('regionGeometry', () => {
+  /** A region's triangles, each three points and the normal they are lit by. */
+  const triangles = (name: (typeof VIEW_NAMES)[number]) => {
+    const geometry = regionGeometry(name)
+    const position = geometry.getAttribute('position')
+    const normal = geometry.getAttribute('normal')
+    return Array.from({ length: position.count / 3 }, (_, index) => ({
+      points: [0, 1, 2].map((corner) =>
+        new Vector3().fromBufferAttribute(position, index * 3 + corner),
+      ),
+      normal: new Vector3().fromBufferAttribute(normal, index * 3),
+    }))
+  }
+
+  const facing = ({ points: [a, b, c] }: ReturnType<typeof triangles>[number]) =>
+    new Vector3().subVectors(b!, a!).cross(new Vector3().subVectors(c!, a!))
+
+  it('gives a face one square, an edge two strips and a corner three squares', () => {
+    expect(triangles('front')).toHaveLength(2)
+    expect(triangles('front-right')).toHaveLength(4)
+    expect(triangles('top-front-right')).toHaveLength(6)
+  })
+
+  it('covers the six faces of a sharp cube, every region facing out', () => {
+    const all = VIEW_NAMES.flatMap(triangles)
+
+    expect(all.reduce((sum, triangle) => sum + facing(triangle).length() / 2, 0)).toBeCloseTo(24, 5)
+    for (const triangle of all) {
+      expect(facing(triangle).normalize().dot(triangle.normal)).toBeCloseTo(1, 5)
+      for (const point of triangle.points) expect(point.dot(triangle.normal)).toBeCloseTo(1, 5)
+    }
+  })
+
+  it('puts a corner at its own corner of the cube', () => {
+    for (const { points } of triangles('top-front-right')) {
+      for (const point of points) {
+        expect(point.x).toBeGreaterThan(FACE_REGION - 1e-5)
+        expect(-point.y).toBeGreaterThan(FACE_REGION - 1e-5)
+        expect(point.z).toBeGreaterThan(FACE_REGION - 1e-5)
+      }
+    }
+  })
+})
+
+describe('nearestView', () => {
+  const off = (degrees: number) => {
+    const angle = (degrees * Math.PI) / 180
+    return { x: Math.sin(angle), y: -Math.cos(angle), z: 0 }
+  }
+
+  it('squares onto a view a little way off, and leaves one further off alone', () => {
+    expect(nearestView(off(8), 12)).toBe('front')
+    expect(nearestView(off(15), 12)).toBeNull()
+  })
+})
+
+describe('sameRoll', () => {
+  const front = { x: 0, y: -1, z: 0 }
+  const z = { x: 0, y: 0, z: 1 }
+
+  it('keeps the axis where it draws the same picture, and the new up where it would roll', () => {
+    expect(sameRoll(front, z, z)).toBe(z)
+    const rolled = { x: 1, y: 0, z: 0 }
+    expect(sameRoll(front, rolled, z)).toBe(rolled)
   })
 })

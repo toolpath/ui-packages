@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
 import { glyphLabelGeometry } from '../src/render/view-cube-glyph-label.js'
-import { CUBE_LABEL_LIFT, cubeZones } from '../src/render/view-cube.js'
+import { CUBE_LABEL_LIFT, CUBE_LABEL_WIDTH, cubeZones } from '../src/render/view-cube.js'
 
 describe('glyphLabelGeometry', () => {
   it('lays every face’s name on that face, just proud of it', () => {
@@ -19,6 +19,18 @@ describe('glyphLabelGeometry', () => {
         point.fromBufferAttribute(positions, index)
         expect(point.dot(normal), zone.name).toBeCloseTo(1 + CUBE_LABEL_LIFT, 6)
       }
+      geometry.dispose()
+    }
+  })
+
+  it('sets the widest name to the same share of a face, chamfered or not', () => {
+    for (const chamfer of [0.5, 1]) {
+      const bottom = cubeZones(chamfer).find((zone) => zone.name === 'bottom')!
+      const geometry = glyphLabelGeometry(bottom)
+      geometry.computeBoundingBox()
+      const { min, max } = geometry.boundingBox!
+
+      expect(max.x - min.x).toBeCloseTo(CUBE_LABEL_WIDTH * 2 * chamfer, 5)
       geometry.dispose()
     }
   })

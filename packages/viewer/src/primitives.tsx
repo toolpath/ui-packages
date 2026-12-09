@@ -1,24 +1,27 @@
 // drei's modules one by one, not its root: on React Native the root loads every module drei has.
 import { GizmoHelper } from '@react-three/drei/core/GizmoHelper.js'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Group } from 'three'
+import { BoxGeometry, type Camera, EdgesGeometry, type Group, Quaternion, Vector3 } from 'three'
 import { useContentBox } from './content-box.js'
+import { CubeLabel } from './cube-label.js'
+import { useCubePress } from './cube-press.js'
 import { EXCLUDE_FROM_FRAME } from './render/camera.js'
 import { gridFor } from './render/grid.js'
 import { type ViewerTheme, resolveTheme } from './render/theme.js'
 import {
-  type CubeZone,
-  type ViewName,
   VIEW_CUBE_HALF_PX,
-  cubeOutlineGeometry,
-  cubeZones,
-  panelGeometry,
   VIEW_CUBE_MARGIN,
+  VIEW_NAMES,
+  type ViewName,
+  cubeZones,
+  nearestView,
+  regionGeometry,
+  sameRoll,
+  squaredUp,
   viewVector,
 } from './render/view-cube.js'
-import { CubeLabel } from './cube-label.js'
-import { useViewerControls } from './viewer.js'
+import { useCubeCamera } from './viewer.js'
 
 const FURNITURE = { [EXCLUDE_FROM_FRAME]: true }
 
@@ -71,91 +74,165 @@ export interface ViewCubeProps {
   alignment?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
   margin?: [number, number]
   theme?: Partial<ViewerTheme>
-  /** Called with the view a panel was clicked for, after the camera moves. */
+  /**
+   * Called with the view the cube was clicked for, once the camera gets there;
+   * not if something else takes the camera on the way.
+   */
   onViewChange?: (view: ViewName) => void
+  /**
+   * A drag on the cube orbits the part, and one let go near a standard view
+   * squares onto it. On by default.
+   */
+  dragToOrbit?: boolean
 }
+
+/** How near a standard view a drag on the cube must be let go to square onto it, degrees. */
+const SNAP_DEGREES = 12
+
+/** How strong the cube's twelve edges are drawn. */
+const EDGE_OPACITY = 0.6
 
 /**
  * The orientation cube, in the corner of the viewport.
  *
- * Twenty-six clickable panels rather than six: the chamfers between faces are
- * the edge and corner views, which is how you reach an isometric without
- * dragging for it. A drei `GizmoViewport` gives three labelled axes and no
- * views at all.
+ * Twenty-six views rather than six: the strips along a face's sides and the
+ * squares at its corners are the edge and corner views, which is how you reach
+ * an isometric without dragging for it. A drei `GizmoViewport` gives three
+ * labelled axes and no views at all.
  */
 export const ViewCube = ({
   alignment = 'top-right',
   margin = VIEW_CUBE_MARGIN,
   theme,
   onViewChange,
+  dragToOrbit = true,
 }: ViewCubeProps) => {
   const resolved = useMemo(() => resolveTheme(theme), [theme])
-  const zones = useMemo(() => cubeZones(), [])
+  // The part's camera: inside the gizmo, fiber's own camera is the gizmo's.
+  const camera = useThree((state) => state.camera)
 
   return (
     <GizmoHelper alignment={alignment} margin={margin}>
-      <CubePanels zones={zones} theme={resolved} onViewChange={onViewChange} />
+      <Cube
+        theme={resolved}
+        camera={camera}
+        dragToOrbit={dragToOrbit}
+        onViewChange={onViewChange}
+      />
     </GizmoHelper>
   )
 }
 
-const CubePanels = ({
-  zones,
+const Cube = ({
   theme,
+  camera,
+  dragToOrbit,
   onViewChange,
 }: {
-  zones: readonly CubeZone[]
   theme: ViewerTheme
-  onViewChange?: (view: ViewName) => void
+  camera: Camera
+  dragToOrbit: boolean
+  onViewChange?: ((view: ViewName) => void) | undefined
 }) => {
-  const controls = useViewerControls()
+  const cubeCamera = useCubeCamera()
   const invalidate = useThree((state) => state.invalidate)
-  const groupRef = useRef<Group>(null)
+  const events = useThree((state) => state.events)
+  const domElement = useThree((state) => state.gl.domElement)
+  const group = useRef<Group>(null)
+  const pointerInside = useRef(false)
+  const orientation = useMemo(() => new Quaternion(), [])
   const [hovered, setHovered] = useState<ViewName | null>(null)
-
-  const panels = useMemo(
-    () => zones.map((zone) => ({ zone, geometry: panelGeometry(zone) })),
-    [zones],
+  useEffect(() => {
+    const leave = () => {
+      pointerInside.current = false
+    }
+    domElement.addEventListener('pointerleave', leave)
+    return () => domElement.removeEventListener('pointerleave', leave)
+  }, [domElement])
+  useFrame(() => {
+    if (orientation.equals(camera.quaternion)) return
+    orientation.copy(camera.quaternion)
+    if (!pointerInside.current) return
+    // GizmoHelper has just synchronized the cube to the camera. Raycast its
+    // new world transform against the last pointer position, even if it stayed still.
+    group.current?.updateWorldMatrix(true, true)
+    events.update?.()
+  })
+  const press = useCubePress(
+    dragToOrbit
+      ? {
+          move: (dx, dy) => cubeCamera.orbit(dx, dy),
+          // Let go near a standard view, it squares onto it, keeping the zoom.
+          end: () => {
+            // The drag may end anywhere, with no move to say the pointer has left.
+            setHovered(null)
+            const direction = new Vector3(0, 0, 1).applyQuaternion(camera.quaternion)
+            const view = nearestView(direction, SNAP_DEGREES)
+            if (!view) return
+            const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion)
+            const to = viewVector(view)
+            // The camera's own up where it draws the same picture: under a
+            // constrained orbit it is the axis the next drag turns about.
+            cubeCamera.turn({
+              direction: to,
+              up: sameRoll(to, squaredUp(to, up), camera.up),
+              fit: false,
+            })
+          },
+        }
+      : undefined,
   )
-  const outline = useMemo(() => cubeOutlineGeometry(zones), [zones])
-  const faces = useMemo(() => zones.filter((zone) => zone.kind === 'face'), [zones])
+
+  const regions = useMemo(
+    () => VIEW_NAMES.map((name) => ({ name, geometry: regionGeometry(name) })),
+    [],
+  )
+  // A face's name is set across the whole face, as a cube with no chamfer has it.
+  const faces = useMemo(() => cubeZones(1).filter((zone) => zone.kind === 'face'), [])
+  const outline = useMemo(() => {
+    const box = new BoxGeometry(2, 2, 2)
+    const edges = new EdgesGeometry(box)
+    box.dispose()
+    return edges
+  }, [])
 
   useEffect(
     () => () => {
-      for (const panel of panels) panel.geometry.dispose()
+      for (const region of regions) region.geometry.dispose()
       outline.dispose()
     },
-    [outline, panels],
+    [outline, regions],
   )
 
-  const choose = (zone: CubeZone) => {
-    controls.setViewDirection(zone.direction)
-    onViewChange?.(zone.name)
-  }
+  // A demand canvas draws nothing it is not asked to.
+  useEffect(() => invalidate(), [hovered, invalidate])
 
-  const hover = (name: ViewName | null) => {
-    setHovered(name)
-    invalidate()
-  }
+  const choose = (view: ViewName) =>
+    cubeCamera.turn({
+      direction: viewVector(view),
+      fit: true,
+      onLand: () => onViewChange?.(view),
+    })
 
   return (
-    <group ref={groupRef} scale={VIEW_CUBE_HALF_PX}>
-      {panels.map(({ zone, geometry }) => (
+    <group ref={group} scale={VIEW_CUBE_HALF_PX} onClick={(event) => event.stopPropagation()}>
+      {regions.map(({ name, geometry }) => (
         <mesh
-          key={zone.name}
+          key={name}
+          name={name}
           geometry={geometry}
-          onPointerOver={(event) => {
+          {...press.handlers}
+          onPointerDown={(event) => press.handlers.onPointerDown(event, () => choose(name))}
+          onPointerMove={(event) => {
             event.stopPropagation()
-            hover(zone.name)
+            pointerInside.current = true
+            press.handlers.onPointerMove(event)
+            setHovered(name)
           }}
-          onPointerOut={() => hover(null)}
-          onClick={(event) => {
-            event.stopPropagation()
-            choose(zone)
-          }}
+          onPointerOut={() => setHovered((current) => (current === name ? null : current))}
         >
           <meshLambertMaterial
-            color={hovered === zone.name ? theme.hover : theme.cube}
+            color={hovered === name ? theme.cubeHover : theme.cube}
             polygonOffset
             polygonOffsetFactor={1}
             polygonOffsetUnits={1}
@@ -166,10 +243,10 @@ const CubePanels = ({
         <CubeLabel key={`${zone.name}-label`} zone={zone} theme={theme} />
       ))}
       <lineSegments geometry={outline} raycast={() => null}>
-        <lineBasicMaterial color={theme.cubeEdge} />
+        <lineBasicMaterial color={theme.cubeEdge} transparent opacity={EDGE_OPACITY} />
       </lineSegments>
-      <ambientLight intensity={1.4} />
-      <directionalLight position={[viewVector('top-front-right').x, 1, 2]} intensity={1.1} />
+      <ambientLight intensity={2.4} />
+      <directionalLight position={[viewVector('top-front-right').x, 1, 2]} intensity={0.9} />
     </group>
   )
 }

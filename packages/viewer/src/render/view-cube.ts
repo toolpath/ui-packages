@@ -45,6 +45,36 @@ export const VIEW_NAMES = [
 
 export type ViewName = (typeof VIEW_NAMES)[number]
 
+/** The standard view nearest `direction`, if it is within `degrees` of it; else `null`. */
+export function nearestView(direction: Vec3, degrees: number): ViewName | null {
+  let best: ViewName | null = null
+  let nearest = Math.cos((degrees * Math.PI) / 180)
+  for (const name of VIEW_NAMES) {
+    const along = dot(viewVector(name), direction)
+    if (along >= nearest) {
+      best = name
+      nearest = along
+    }
+  }
+  return best
+}
+
+/** How close, as a cosine, two ups count as the same: half a degree. */
+const SAME_UP = Math.cos((0.5 * Math.PI) / 180)
+
+const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z
+
+/**
+ * `axis` where, looking from `direction`, it puts the same way up the screen as
+ * `up` does; else `up`. Lets a turn keep the up it has when the picture is the same.
+ */
+export function sameRoll(direction: Vec3, up: Vec3, axis: Vec3): Vec3 {
+  const toward = new Vector3(direction.x, direction.y, direction.z).normalize()
+  const seen = new Vector3(axis.x, axis.y, axis.z)
+  seen.addScaledVector(toward, -toward.dot(seen)).normalize()
+  return dot(seen, up) >= SAME_UP ? axis : up
+}
+
 /** A face, one of the chamfers between two faces, or a corner chamfer. */
 export type ViewKind = 'face' | 'edge' | 'corner'
 
@@ -169,7 +199,7 @@ export function squaredUp(direction: Vec3, currentUp: Vec3): Vec3 {
  * whether a tap landed on the cube reaches this far from the gizmo's centre,
  * `VIEW_CUBE_HALF_PX × √3` to cover a corner.
  */
-export const VIEW_CUBE_HALF_PX = 38
+export const VIEW_CUBE_HALF_PX = 32
 
 /**
  * How far a face's name floats proud of its face, in cube units. Coplanar with
@@ -380,6 +410,60 @@ export function labelGeometry(zone: CubeZone): BufferGeometry {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+
+  return geometry
+}
+
+/**
+ * Half-width of the middle of a face of the drawn cube, where its half-extent is
+ * 1: what is left of the face takes its edges and corners.
+ */
+export const FACE_REGION = 0.6
+
+/**
+ * What of the drawn cube, sharp edged, is clicked for a view: the middle of a
+ * face, the strips either side of an edge, or the three squares of a corner.
+ */
+export function regionGeometry(name: ViewName): BufferGeometry {
+  const view = new Vector3(...VIEW_SIGNS[name])
+  const positions: number[] = []
+  const normals: number[] = []
+  /** Where a region lies across a face: its middle, or one side or the other. */
+  const span = (side: number): [number, number] => {
+    if (side === 0) return [-FACE_REGION, FACE_REGION]
+    return side > 0 ? [FACE_REGION, 1] : [-1, -FACE_REGION]
+  }
+
+  for (const face of VIEW_NAMES) {
+    if (viewKind(face) !== 'face') continue
+    const normal = new Vector3(...VIEW_SIGNS[face])
+    if (view.dot(normal) !== 1) continue
+
+    const upright = viewUp(viewVector(face))
+    const up = new Vector3(upright.x, upright.y, upright.z)
+    const right = normal.clone().negate().cross(up)
+    const [left, rightward] = span(view.dot(right))
+    const [bottom, top] = span(view.dot(up))
+    // Two triangles, counter-clockwise seen from outside.
+    const corners: Array<[number, number]> = [
+      [left, bottom],
+      [rightward, bottom],
+      [rightward, top],
+      [left, bottom],
+      [rightward, top],
+      [left, top],
+    ]
+
+    for (const [across, along] of corners) {
+      const point = normal.clone().addScaledVector(right, across).addScaledVector(up, along)
+      positions.push(point.x, point.y, point.z)
+      normals.push(normal.x, normal.y, normal.z)
+    }
+  }
+
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3))
 
   return geometry
 }

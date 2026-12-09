@@ -1,5 +1,22 @@
 # @toolpath/viewer
 
+## 3.16.0
+
+### Minor Changes
+
+- 3e8fc8d: `<ViewCube>` is now a sharp-edged, light cube. Its faces,
+  edges and corners are clicked as before, and what the pointer is on takes the new
+  `cubeHover` theme color rather than `hover`.
+
+  It eases the camera to a clicked view instead of jumping there, and calls
+  `onViewChange` once it arrives. Dragging the cube orbits the part and squares onto
+  a view let go nearby; `dragToOrbit={false}` turns that off.
+
+  `VIEW_CUBE_HALF_PX` is 32, was 38.
+
+  On React Native, a finger's travel while a drag in the scene holds the camera (the
+  view cube's, or the section handle's) is no longer applied after it lets go.
+
 ## 3.15.0
 
 ### Minor Changes

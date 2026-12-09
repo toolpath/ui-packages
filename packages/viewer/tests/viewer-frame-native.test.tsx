@@ -43,6 +43,8 @@ const afterEffects = new Set<() => void>()
 const frame = () => {
   for (const effect of afterEffects) effect()
 }
+/** What the canvas's children ask to run each frame, by `useFrame`. */
+const frameWork: Array<() => void> = []
 vi.mock('@react-three/fiber/native', () => ({
   Canvas: ({ children, ...props }: { children?: ReactNode }) => {
     canvases.push(props)
@@ -52,7 +54,9 @@ vi.mock('@react-three/fiber/native', () => ({
     afterEffects.add(effect)
     return () => afterEffects.delete(effect)
   },
-  useFrame: () => {},
+  useFrame: (work: () => void) => {
+    frameWork.push(work)
+  },
   useThree,
 }))
 vi.mock('@react-three/fiber', () => ({ useThree }))
@@ -111,6 +115,52 @@ describe('ViewerFrame (React Native)', () => {
     act(() => appState.change('background'))
     expect(canvases.at(-1)?.frameloop).toBe('never')
     act(() => appState.change('active'))
+  })
+
+  it('keeps no finger’s travel from while something else held the camera', () => {
+    const controls = { enabled: true, orbitBy: vi.fn(), zoomAt: vi.fn(), panBy: vi.fn() }
+    root = {
+      gl: { getContext: () => ({ endFrameEXP: () => {} }) },
+      scene: new Scene(),
+      camera: { updateMatrixWorld: () => {}, matrixWorldInverse: {} },
+      controls,
+      size: { width: 100, height: 100 },
+      invalidate: () => {},
+      frameloop: 'demand',
+    }
+    views.length = 0
+    frameWork.length = 0
+    const { unmount } = render(<ViewerFrame canvas={canvas}>{null}</ViewerFrame>)
+    const view = views.find((props) => props.onTouchMove) as Record<
+      'onTouchStart' | 'onTouchMove' | 'onTouchEnd',
+      (event: unknown) => void
+    >
+    const at = (x: number) => {
+      const finger = { identifier: 0, pageX: x, pageY: 50 }
+      return { nativeEvent: { touches: [finger], changedTouches: [finger] } }
+    }
+    const runFrame = () => {
+      for (const work of new Set(frameWork)) work()
+    }
+
+    // A drag in the scene takes the camera as the finger lands, and gives it
+    // back as the finger lifts, before the next frame.
+    controls.enabled = false
+    view.onTouchStart(at(10))
+    view.onTouchMove(at(30))
+    view.onTouchMove(at(50))
+    controls.enabled = true
+    view.onTouchEnd(at(50))
+    runFrame()
+    expect(controls.orbitBy).not.toHaveBeenCalled()
+
+    // The next gesture is the camera's again.
+    view.onTouchStart(at(10))
+    view.onTouchMove(at(30))
+    runFrame()
+    expect(controls.orbitBy).toHaveBeenCalledWith(20, 0, 100)
+    unmount()
+    root = null
   })
 
   describe('inside the canvas, under StrictMode', () => {

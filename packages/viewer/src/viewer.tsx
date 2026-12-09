@@ -95,8 +95,44 @@ const ViewerRetargetContext = createContext<Retarget>(null)
  */
 export const useRetarget = (): Retarget => useContext(ViewerRetargetContext)
 
-/** How long an eased `frameBox` takes to turn and close in, in seconds. */
+/** One move the view cube asks for. */
+export interface CubeTurn {
+  /** From the target toward the camera. */
+  readonly direction: VectorLike
+  /** The up it ends with; the square roll nearest the camera's unless given. */
+  readonly up?: VectorLike
+  /**
+   * Frames the whole part, as `setViewDirection` does. Otherwise it turns about
+   * the orbit target and keeps the distance and zoom.
+   */
+  readonly fit: boolean
+  /** Called when the move arrives, not when something else takes the camera first. */
+  readonly onLand?: (() => void) | undefined
+}
+
+/** How the view cube moves the camera: its own, and no part of {@link ViewerControls}. */
+export interface CubeCamera {
+  /** Eases there, or lands at once for somebody who asks for less motion. */
+  turn(turn: CubeTurn): void
+  /** Stops the camera hearing gestures until the returned function is called. */
+  hold(): () => void
+  /** Orbits by a pointer's travel, in pixels, as a drag on the part does. */
+  orbit(dx: number, dy: number): void
+}
+
+const CubeCameraContext = createContext<CubeCamera | null>(null)
+
+export const useCubeCamera = (): CubeCamera => {
+  const camera = useContext(CubeCameraContext)
+  if (!camera) throw new Error('<ViewCube> must be used inside <Viewer>')
+  return camera
+}
+
+/** How long an eased `frameBox` or view cube turn takes, in seconds. */
 const FRAME_MOVE_SECONDS = 0.6
+
+/** Fraction of the remaining error after one full cube turn, before snapping to the exact pose. */
+const CUBE_TURN_REMAINDER = 0.005
 
 /**
  * How far the controls may drift from where a step of an eased `frameBox` left
@@ -106,12 +142,26 @@ const FRAME_MOVE_SECONDS = 0.6
  */
 const MOVE_TOLERANCE = 1e-6
 
-/** An eased `frameBox` under way. */
+interface CubeDestination {
+  readonly direction: Vector3
+  readonly up: Vector3 | null
+  readonly fit: boolean
+  /** The original axis to restore if a gesture interrupts the turn. */
+  readonly axis: Vector3
+  onLand: CubeTurn['onLand']
+}
+
+/** An eased `frameBox` or view cube turn under way. */
 interface FrameMove {
   readonly from: CameraPose
   readonly to: CameraPose
   /** What it frames, for the wheel's band once it lands; see `framedRef`. */
-  readonly framed: SceneBounds
+  readonly framed: SceneBounds | null
+  /** Puts the camera where the move ends, and lands it. */
+  readonly arrive: (move: FrameMove) => void
+  /** Tidies up after a move given up part way. */
+  readonly abandon?: () => void
+  readonly cube?: CubeDestination
   /** Seconds in. */
   elapsed: number
   /** Whether a frame has stepped it yet. */
@@ -167,7 +217,7 @@ const ViewerScene = ({
    * toggle — not something the consumer connects to the view jumping.
    */
   const framedRef = useRef<SceneBounds | null>(null)
-  /** An eased `frameBox` under way; see {@link frameEased}. */
+  /** An eased move under way; see {@link frameEased} and {@link turn}. */
   const moveRef = useRef<FrameMove | null>(null)
   const scratchPose = useMemo<CameraPose>(
     () => ({ target: new Vector3(), orientation: new Quaternion(), distance: 1, zoom: 1 }),
@@ -220,6 +270,13 @@ const ViewerScene = ({
     return boundsRef.current
   }, [scratchBox])
 
+  /** Gives up an eased move where it is, for something else taking the camera. */
+  const drop = useCallback(() => {
+    const move = moveRef.current
+    moveRef.current = null
+    move?.abandon?.()
+  }, [])
+
   /**
    * Frames the content from `direction`, sizing the frustum to it first.
    *
@@ -239,7 +296,7 @@ const ViewerScene = ({
       if (!controls) return false
 
       // Another framing ends an eased one where it is.
-      moveRef.current = null
+      drop()
       const bounds = measure()
       applyProjection(camera, size, bounds, DEFAULT_FIT_MARGIN)
 
@@ -281,7 +338,7 @@ const ViewerScene = ({
       invalidate()
       return true
     },
-    [applyLimits, camera, invalidate, measure, projection, scratchDirection, size],
+    [applyLimits, camera, drop, invalidate, measure, projection, scratchDirection, size],
   )
 
   /**
@@ -303,7 +360,7 @@ const ViewerScene = ({
       const controls = controlsRef.current
       if (!controls) return false
 
-      moveRef.current = null
+      drop()
       const target = controls.getTarget(new Vector3())
       const direction = currentViewDirection(camera, target, new Vector3())
       const distance = fitDistance(projection, size, bounds, DEFAULT_FIT_MARGIN)
@@ -335,17 +392,40 @@ const ViewerScene = ({
       invalidate()
       return true
     },
-    [applyLimits, camera, invalidate, projection, size],
+    [applyLimits, camera, drop, invalidate, projection, size],
   )
 
-  /** Ends an eased `frameBox`, settling the wheel's band on what it framed. */
+  /** Ends an eased move, settling the wheel's band on what it framed. */
   const land = useCallback(
     (move: FrameMove) => {
       moveRef.current = null
-      applyLimits(boundsRef.current, move.framed)
+      applyLimits(boundsRef.current, move.framed ?? undefined)
       invalidate()
     },
     [applyLimits, invalidate],
+  )
+
+  /** Starts an eased move from where the controls are. */
+  const begin = useCallback(
+    (controls: ExtendedCameraControls, move: Omit<FrameMove, 'elapsed' | 'started' | 'left'>) => {
+      const started: FrameMove = {
+        ...move,
+        elapsed: 0,
+        started: moveRef.current?.started ?? false,
+        left: {
+          position: controls.getPosition(new Vector3()),
+          target: controls.getTarget(new Vector3()),
+          zoom: camera.zoom,
+        },
+      }
+      if (prefersReducedMotion()) {
+        started.arrive(started)
+        return
+      }
+      moveRef.current = started
+      invalidate()
+    },
+    [camera, invalidate],
   )
 
   /**
@@ -368,6 +448,7 @@ const ViewerScene = ({
       const controls = controlsRef.current
       if (!controls) return false
 
+      drop()
       const scene = boundsRef.current
       const framed = boundsAtLeast(boundsFromBox(box), scene, minShare)
 
@@ -399,32 +480,122 @@ const ViewerScene = ({
       controls.minZoom = Math.min(controls.minZoom, from.zoom)
       controls.maxZoom = Math.max(controls.maxZoom, from.zoom)
 
-      const move: FrameMove = {
+      begin(controls, {
         from,
         to,
         framed,
-        elapsed: 0,
-        started: false,
-        left: {
-          position: controls.getPosition(new Vector3()),
-          target: controls.getTarget(new Vector3()),
-          zoom: camera.zoom,
+        arrive: (move) => {
+          placeCamera(controls, to)
+          land(move)
         },
-      }
-      if (prefersReducedMotion()) {
-        placeCamera(controls, to)
-        land(move)
-        return true
-      }
-      moveRef.current = move
-      invalidate()
+      })
       return true
     },
-    [applyLimits, camera, invalidate, land, projection, size],
+    [applyLimits, begin, camera, drop, land, projection, size],
   )
 
   /**
-   * Steps an eased `frameBox`, a pose a frame, until it lands.
+   * A view cube turn lands exactly where {@link frame} would have put the
+   * camera, the up it was given included — under
+   * a constrained orbit that up is the axis the next drag turns about.
+   */
+  const turn = useCallback(
+    ({ direction, up, fit, onLand }: CubeTurn) => {
+      const controls = controlsRef.current
+      if (!controls) return
+
+      const previous = moveRef.current
+      const facing = new Vector3(direction.x, direction.y, direction.z).normalize()
+      const requestedUp = up ? new Vector3(up.x, up.y, up.z) : null
+      const sameUp = requestedUp
+        ? previous?.cube?.up?.equals(requestedUp)
+        : previous?.cube?.up === null
+      if (
+        previous?.cube &&
+        previous.cube.fit === fit &&
+        previous.cube.direction.equals(facing) &&
+        sameUp
+      ) {
+        previous.cube.onLand = onLand
+        return
+      }
+
+      // A new cube destination starts from the pose on screen. Keep the original
+      // orbit axis for an interruption, and keep stepping on the very next frame.
+      if (!previous?.cube) drop()
+      const cube: CubeDestination = {
+        direction: facing,
+        up: requestedUp,
+        fit,
+        axis: previous?.cube?.axis ?? camera.up.clone(),
+        onLand,
+      }
+      const held = controls.getTarget(new Vector3())
+      const from = cameraPose(controls.getPosition(new Vector3()), held, camera.up, camera.zoom)
+
+      const roll = requestedUp ?? squaredUp(facing, camera.up)
+      const upright = new Vector3(roll.x, roll.y, roll.z)
+
+      let target = held
+      let distance = from.distance
+      let zoom = camera.zoom
+      if (fit) {
+        const bounds = measure()
+        applyProjection(camera, size, bounds, DEFAULT_FIT_MARGIN)
+        target = bounds.center.clone()
+        distance = fitDistance(projection, size, bounds, DEFAULT_FIT_MARGIN)
+        if (projection === 'orthographic') zoom = 1
+        framedRef.current = null
+      }
+      const position = facing.clone().multiplyScalar(distance).add(target)
+      const to = cameraPose(position, target, upright, zoom)
+
+      // Stretched to the zoom it leaves from until it lands, as `frameEased` does.
+      const framed = framedRef.current
+      applyLimits(boundsRef.current, framed ?? undefined)
+      controls.minZoom = Math.min(controls.minZoom, from.zoom)
+      controls.maxZoom = Math.max(controls.maxZoom, from.zoom)
+
+      begin(controls, {
+        from,
+        to,
+        framed,
+        cube,
+        arrive: (move) => {
+          camera.up.copy(upright)
+          controls.updateCameraUp()
+          void controls.setLookAt(
+            position.x,
+            position.y,
+            position.z,
+            target.x,
+            target.y,
+            target.z,
+            false,
+          )
+          if (projection === 'orthographic') void controls.zoomTo(zoom, false)
+          controls.update(0)
+          land(move)
+          cube.onLand?.()
+        },
+        // Each step set the up to the picture's, which mid-turn is no axis to
+        // orbit about under a constrained orbit.
+        abandon: () => {
+          if (controls.freeOrbit) return
+          const at = controls.getPosition(new Vector3())
+          const view = at.clone().sub(controls.getTarget(new Vector3())).normalize()
+          camera.up.copy(Math.abs(view.dot(cube.axis)) < 0.99 ? cube.axis : upright)
+          controls.updateCameraUp()
+          void controls.setPosition(at.x, at.y, at.z, false)
+          controls.update(0)
+        },
+      })
+    },
+    [applyLimits, begin, camera, drop, land, measure, projection, size],
+  )
+
+  /**
+   * Steps an eased move, a pose a frame, until it lands.
    *
    * Each step leaves the controls exactly where it put them, so finding them
    * anywhere else means something else has the camera — a drag, the wheel, a
@@ -442,6 +613,7 @@ const ViewerScene = ({
       controls.getTarget(scratchTarget).distanceTo(move.left.target) > tolerance ||
       Math.abs(camera.zoom - move.left.zoom) > move.left.zoom * MOVE_TOLERANCE
     ) {
+      move.abandon?.()
       land(move)
       return
     }
@@ -452,12 +624,14 @@ const ViewerScene = ({
     move.started = true
     const progress = Math.min(1, move.elapsed / FRAME_MOVE_SECONDS)
     if (progress === 1) {
-      placeCamera(controls, move.to)
-      land(move)
+      move.arrive(move)
       return
     }
 
-    placeCamera(controls, poseBetween(move.from, move.to, ease(progress), scratchPose))
+    // A cube turn moves a fraction of the remaining distance each frame.
+    // A new destination can steer it right away, without easing up from zero again.
+    const blend = move.cube ? 1 - CUBE_TURN_REMAINDER ** progress : ease(progress)
+    placeCamera(controls, poseBetween(move.from, move.to, blend, scratchPose))
     controls.getPosition(move.left.position)
     controls.getTarget(move.left.target)
     move.left.zoom = camera.zoom
@@ -515,7 +689,7 @@ const ViewerScene = ({
       const controls = controlsRef.current
       if (!controls) return
 
-      moveRef.current = null
+      drop()
       /*
        * `getPosition`, not `camera.position`. Both accessors return the
        * controls' *end* value, so the pair describes one pose; `camera.position`
@@ -544,7 +718,28 @@ const ViewerScene = ({
       )
       invalidate()
     },
-    [invalidate, scratchPosition, scratchTarget],
+    [drop, invalidate, scratchPosition, scratchTarget],
+  )
+
+  const cubeCamera = useMemo<CubeCamera>(
+    () => ({
+      turn,
+      orbit: (dx, dy) => {
+        drop()
+        controlsRef.current?.orbitBy(dx, dy, Math.min(size.width, size.height))
+        invalidate()
+      },
+      hold: () => {
+        const controls = controlsRef.current
+        // Off already is somebody else's, and theirs to turn back on.
+        if (!controls?.enabled) return () => {}
+        controls.enabled = false
+        return () => {
+          controls.enabled = true
+        }
+      },
+    }),
+    [drop, invalidate, size, turn],
   )
 
   /*
@@ -697,7 +892,9 @@ const ViewerScene = ({
             args={[theme.hemisphereSky, theme.hemisphereGround, theme.hemisphereIntensity]}
           />
         </group>
-        <group ref={contentRef}>{children}</group>
+        <CubeCameraContext.Provider value={cubeCamera}>
+          <group ref={contentRef}>{children}</group>
+        </CubeCameraContext.Provider>
         <CadCameraControls
           controlsRef={controlsRef}
           scheme={scheme}
