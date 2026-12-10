@@ -41,12 +41,18 @@ export interface HoleFacts {
    */
   kind: HoleFactsKindEnum
   /**
-   * What the hole is actually drilled to — narrower than modeled for a threaded
-   * hole.
+   * What the hole is actually drilled to, in mm: its `modeledDiameter` for a plain hole,
+   * and its thread's tap drill for a threaded one.
    * @type {number}
    * @memberof HoleFacts
    */
   diameter: number
+  /**
+   * The hole’s diameter as modeled, in mm: its wall’s, which a thread stated over it in a plan spec’s `regionThreading` is judged against. A modeled thread cut out of the hole on import leaves its wall at the thread’s minor diameter.
+   * @type {number}
+   * @memberof HoleFacts
+   */
+  modeledDiameter?: number
   /**
    * Full apex angle of the cone at the hole bottom, degrees; 180 for a flat bottom.
    * @type {number}
@@ -176,6 +182,7 @@ export function HoleFactsFromJSONTyped(json: any, ignoreDiscriminator: boolean):
   return {
     kind: json['kind'],
     diameter: json['diameter'],
+    modeledDiameter: json['modeledDiameter'] == null ? undefined : json['modeledDiameter'],
     fullConeDeg: json['fullConeDeg'],
     isCounterbore: json['isCounterbore'],
     holeProcess: HoleProcessFromJSON(json['holeProcess']),
@@ -210,6 +217,7 @@ export function HoleFactsToJSONTyped(
   return {
     kind: value['kind'],
     diameter: value['diameter'],
+    modeledDiameter: value['modeledDiameter'],
     fullConeDeg: value['fullConeDeg'],
     isCounterbore: value['isCounterbore'],
     holeProcess: HoleProcessToJSON(value['holeProcess']),

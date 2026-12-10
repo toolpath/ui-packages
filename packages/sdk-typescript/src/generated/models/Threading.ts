@@ -42,7 +42,7 @@ export interface Threading {
    *
    * Absent, the process is left open, and each measurement of the feature resolves it. A
    * stud's thread is milled. A hole's is cut by a cutting tap where it is a right-hand
-   * thread of the standard catalog no wider than 2.5 in, and milled otherwise. A through
+   * thread in the catalog no wider than 2.5 in, and milled otherwise. A through
    * hole's is milled too where there is less room below the hole than the shortest tap runs
    * out in past its far end, a lead of two threads and three threads more, unless the
    * thread is tapered, which only a tap cuts. So a through hole may be tapped from one end

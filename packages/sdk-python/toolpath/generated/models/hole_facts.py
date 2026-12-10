@@ -23,8 +23,8 @@ class HoleFacts:
 
     Attributes:
         kind (Literal['Hole']): Discriminant of a `FeatureFacts`; always `'Hole'` here.
-        diameter (float): What the hole is actually drilled to — narrower than modeled for a threaded
-            hole.
+        diameter (float): What the hole is actually drilled to, in mm: its `modeledDiameter` for a plain hole,
+            and its thread's tap drill for a threaded one.
         full_cone_deg (float): Full apex angle of the cone at the hole bottom, degrees; 180 for a flat bottom.
         is_counterbore (bool): Whether this hole is a counterbore: a blind hole with a flat floor, pierced at its center
             by one narrower hole on its axis. The narrower hole below is not one.
@@ -37,6 +37,9 @@ class HoleFacts:
         max_spot_diameter (float | None): Deprecated: the largest spot-drill diameter that reaches the hole without
             collision. Nothing ever computed it, so it has always read `null`, and tp-kernel 0.16.0 removed it. Removed in
             the next API major.
+        modeled_diameter (float | Unset): The hole’s diameter as modeled, in mm: its wall’s, which a thread stated over
+            it in a plan spec’s `regionThreading` is judged against. A modeled thread cut out of the hole on import leaves
+            its wall at the thread’s minor diameter.
         threading (Threading | Unset): A thread a hole or stud is to receive, and how it is to be cut.
         min_drill_diameter (float | Unset): Smallest drill diameter that leaves the hole within its permitted undersize,
             in mm.
@@ -58,6 +61,7 @@ class HoleFacts:
     fillet_radius: float
     fillet_height: float
     max_spot_diameter: float | None
+    modeled_diameter: float | Unset = UNSET
     threading: Threading | Unset = UNSET
     min_drill_diameter: float | Unset = UNSET
     min_drill_full_cone_deg: float | Unset = UNSET
@@ -87,6 +91,8 @@ class HoleFacts:
 
         max_spot_diameter: float | None
         max_spot_diameter = self.max_spot_diameter
+
+        modeled_diameter = self.modeled_diameter
 
         threading: dict[str, Any] | Unset = UNSET
         if not isinstance(self.threading, Unset):
@@ -119,6 +125,8 @@ class HoleFacts:
                 "maxSpotDiameter": max_spot_diameter,
             }
         )
+        if modeled_diameter is not UNSET:
+            field_dict["modeledDiameter"] = modeled_diameter
         if threading is not UNSET:
             field_dict["threading"] = threading
         if min_drill_diameter is not UNSET:
@@ -168,6 +176,8 @@ class HoleFacts:
 
         max_spot_diameter = _parse_max_spot_diameter(d.pop("maxSpotDiameter"))
 
+        modeled_diameter = d.pop("modeledDiameter", UNSET)
+
         _threading = d.pop("threading", UNSET)
         threading: Threading | Unset
         if isinstance(_threading, Unset):
@@ -200,6 +210,7 @@ class HoleFacts:
             fillet_radius=fillet_radius,
             fillet_height=fillet_height,
             max_spot_diameter=max_spot_diameter,
+            modeled_diameter=modeled_diameter,
             threading=threading,
             min_drill_diameter=min_drill_diameter,
             min_drill_full_cone_deg=min_drill_full_cone_deg,

@@ -1,5 +1,91 @@
 # @toolpath/api
 
+## 0.29.0
+
+### Minor Changes
+
+- b34714e: Regenerate the TypeScript SDK for Engine API 1.52.0.
+
+  ### Engine API 1.52.0
+
+  A hole's datasheet now states the hole's diameter as modeled, a vise's jaws are one width in every
+  setup, and nearly every pass's toolpath is calculated anew. This release moves the Engine API from
+  tp-kernel 0.39.0 to 0.40.0, so parts, plans, toolpaths, holders and multi-body files can read
+  differently.
+
+  **Part features** (`GET /v1/parts/{id}/features`):
+
+  - A hole's datasheet (`HoleFacts`) states `modeledDiameter`, the hole's diameter as modeled, in mm:
+    its wall's. A plain hole's equals its `diameter`; a threaded hole's `diameter` is its tap drill,
+    which can be wider or narrower than its wall. It is optional: it is absent from the datasheets of
+    parts analyzed before this release.
+
+  **Plans** (`POST /v1/parts/{id}/plans`, `POST /v1/parts/{id}/toolpaths`,
+  `POST /v1/plans/{planId}/toolpaths`):
+
+  - In a vise (`workholding: syntheticVise`), the jaws are one width in every setup, wide enough to
+    span the part however the setup turns it, and stop a little further under the part where it
+    would stand beside them. They reached 10 mm past either end of whatever they closed on, so their
+    width changed from setup to setup. A jaw now blocks other reach than it did, so plans held in a
+    vise can differ.
+  - Nearly every pass's toolpath is calculated by a new calculator: roughs, facing, wall, floor,
+    fillet and surface finishes, slots, chamfers, corner rounds, undercuts and milled threads. Drilling
+    cycles and helical hole roughs are not. So a pass's moves, its links and its `machiningTime`
+    differ from earlier releases', and so does a quote built on them. A t-slot or dovetail that can be
+    entered only through the part above it is refused, its action's `refusedReason` set, where it used
+    to be cut by plunging through that part.
+  - A wall's rough can start from the side, in air past the stock in front of it, and runs on round
+    the part's corners at the wall's ends. More like passes fold into one action, so a stepped part
+    plans fewer actions. A surface finish's default stepover is no less than 2% of its tool's
+    diameter.
+
+  **Holders** (`POST /v1/holders`):
+
+  - Holder files are no longer read through a translator, so a holder is read only from a STEP,
+    Parasolid, SolidWorks, Solid Edge, NX, IGES, Rhino or ACIS file. A holder uploaded as `.catpart`,
+    `.model` or `.ipt`, or as a Creo `.prt`, is still accepted but now fails its import; the
+    `filename` description of `POST /v1/holders` says so. A holder only a translator could read, such
+    as a file with spline faces alone or with faces on one surface facing opposite ways, now fails its
+    import too, as does a holder solid turned inside out, or one whose sealed void lies within
+    0.01 mm of its outer shell. A file with sheets or bodies standing outside its holder's solids fails
+    rather than being read as those solids alone.
+  - A holder whose flange fillet meets a plain collet body, such as some BT30 and BT40 ER holders, is
+    read the right way up, with its `sizeClass` and `gaugeLength`, where it was read upside down
+    without them.
+
+  **Kernel:** this release moves the Engine API from tp-kernel 0.39.0 to 0.40.0.
+
+  - A part's `preparationId` changes, as it does at each kernel release: a `planSpec` read before
+    this release, including one a plan stored and a recalculation carries, fails its job with
+    `stale_regions`, and the failed job is not charged. Analyze the part again and state the spec
+    afresh.
+  - The directions a part is analyzed along can differ, and with them its setups, regions, features
+    and feature tags. Faces a file leaves a hair off square to a direction now count as square;
+    straight edges it stores as splines no longer add directions; a sliver of cone or torus no longer
+    weighs one up; and a part whose most-facing direction lacks its opposite can gain that opposite,
+    the direction it stands on its largest bottom from. A part can plan more setups or fewer.
+  - Multi-body files: a STEP file's bodies are listed under names of the file's own: the name it gives
+    a solid, exactly, where a translator spelled a character outside ASCII as `?` or dropped trailing
+    spaces; else its product's id, or its product's name; else `#` and the solid's instance number
+    (`#406`), which also follows a product name another unnamed solid shares (`Bracket #406`). So a
+    body that had no `name` can gain one, and one a translator named can be listed under another. A
+    file of solids stated as loose sheets lists the closed solids they sew into, in the order of their
+    first faces, so its bodies' count and order can differ. More STEP solids, such as those with
+    closed voids inside them, are read without a translator, so a body's `boundingBox` can be
+    tighter. A part or stock body chosen from a file before this release is found again by
+    its name and bounding box, at its index or wherever exactly one body matches both; otherwise its
+    job fails with `body_mismatch`. A file is inspected once, so make the part again from a new upload
+    of the file.
+  - CAM export (experimental): `job.json` states `tool_frames`, a table of the directions actions are
+    machined along, each with its `frame`, and each milling action names its `tool_frame` beside its
+    `setup`; for a plan that does not tilt the tool, each tool frame is its setup's `wcs`. A contour
+    tactic can state `is_per_wall_level: true`, where each wall is cut once at its own height rather
+    than stepped from the action's top to its bottom: a reader that ignores it cuts every wall down to
+    the lowest floor. A facing tactic states its row `transition`, and `links` state
+    `lifts_between_levels`.
+  - The descriptions of `HoleFacts.diameter`, `ReachCurve`, `Threading.process`, the `workholding`
+    of a plan request, and the `filename` of `POST /v1/holders` changed.
+
 ## 0.28.1
 
 ### Patch Changes

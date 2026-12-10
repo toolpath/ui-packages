@@ -29,14 +29,14 @@ class ReachCurve:
     the curve at `R + r`: that height is the required stickout before clearances. For example, a
     Ø10 cutter with a Ø24 holder reads at 17 mm from the feature, not 7 mm.
 
-    ![A cutter beside an external wall, with an obstacle beyond the cutter: the holder
-    footprint extends R + r from the contact point](./media/reach-curve.svg)
+    ![A cutter beside an external wall, with an obstacle beyond the cutter: the holder's
+    edge stands R + r from the contact point](./media/reach-curve.svg)
 
     Closed features allow an optimization: enclosing material lies beyond the cutting
     edge away from the axis, so a holder wider than the cutter reads at `R - r` instead;
     a holder narrower than the cutter adds no reach constraint. Tool checks
     use this for holes, sinks, non-open pockets, U-slots and threads; potentially open
-    feature kinds use the conservative `R + r` footprint. The curve can overestimate
+    feature kinds use the conservative `R + r` offset. The curve can overestimate
     holder reach because it has lost obstacle direction; it is not a collision proof.
 
     ![A cutter inside a closed pocket, with horizontal offsets measured outward from
@@ -47,7 +47,7 @@ class ReachCurve:
 
     Shaft checks (neck, shoulder, and shank) read every feature as the closed pocket above, at
     `R - r`. Tool checks sweep tapered shaft and holder layers with their heights and
-    clearances; the cylindrical example above explains the holder footprint. Callers can draw
+    clearances; the cylindrical example above explains the holder's offset. Callers can draw
     the curve or sweep an envelope of their own.
 
         Attributes:
