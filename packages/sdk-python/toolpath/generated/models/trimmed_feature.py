@@ -15,22 +15,27 @@ T = TypeVar("T", bound="TrimmedFeature")
 
 @_attrs_define
 class TrimmedFeature:
-    """A feature of the part as a plan reads it that the part report does not list, whether or not a setup names it: what
-    the plan’s skipped regions (done, or left at size by its stock body), the features its `setupPlan` or `planSpec`
-    states, the regions its `planSpec` makes exclusive to a setup of another direction, or the planner itself — a region
-    two setups would machine stays with one feature, and the other loses it — left of a part feature, which the kernel
-    reads again on the rest of its regions under a tag of its own.
+    """A feature of the part as a plan reads it that is not one of the part’s features as analyzed, whether or not a setup
+    names it: what the plan’s skipped regions (done, or left at size by its stock body), the features its `setupPlan` or
+    `planSpec` states, the regions its `planSpec` makes exclusive to a setup of another direction, or the planner itself
+    — a region two setups would machine stays with one feature, and the other loses it — left of a part feature, which
+    the kernel reads again on the rest of its regions under a tag of its own. On a machine that tilts its tool
+    (`machine.maxTiltDeg`, experimental), also a feature of a direction the plan added for a setup to tilt to, cut from
+    no part feature, which a part result made with a `maxTiltDeg` (experimental) may also list, under the same tag where
+    the plan read it as that result did.
 
         Attributes:
             feature_tag (str): Kernel feature tag (hex) the plan reads this feature under. `GET /v1/parts/{id}` lists no
-                feature under it.
+                feature under it, but for a feature of a tilt direction, which a part result made with a `maxTiltDeg`
+                (experimental) may list under the same tag.
             feature_type (str): What the rest of the part feature reads as, in snake_case as a part feature’s `featureType`
                 is: a pocket whose floor is done may read as a wall. This vocabulary is open-ended.
             machining_direction (Vec3):
             region_idxs (list[int]): Indexes of the regions it holds, ascending; join each value to the part report’s
                 `regions[].idx`. None is a region the plan skips.
             from_feature_tag (None | str): The `featureTag` of the part feature it was cut from, which holds every one of
-                its regions, and also the ones cut away from it. Null where no one part feature does.
+                its regions, and also the ones cut away from it. Null where no one part feature does, and for a feature of a
+                direction the plan added for a setup to tilt to (experimental), which is cut from no part feature.
     """
 
     feature_tag: str

@@ -10,7 +10,7 @@
 
 import { mapValues } from '../runtime.js'
 /**
- * The machine the job was recorded against — the request’s, or null when it named none — and whose `maxRpm` its tools are held under.
+ * The machine the job was recorded against — the request’s, or null when it named none — and whose `maxRpm` its tools are held under, and `maxTiltDeg` its setups tilt within.
  * @export
  * @interface QueuePartJobResponseMachine
  */
@@ -33,6 +33,14 @@ export interface QueuePartJobResponseMachine {
    * @memberof QueuePartJobResponseMachine
    */
   toolChangeSeconds?: number
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * How far the machine tilts its tool away from the direction a setup is set up along, in degrees, 0 to 180: 3+2 machining, as a trunnion or a tilting head gives. Above 0, each setup also machines the part’s directions within this of its own, never the opposite one, with the tool held still at that tilt. Not on a vacuum table, where every setup machines along its own direction alone. What is planned for a tilting machine may change from one release to the next. Omit for 0: every setup machines along its own direction alone.
+   * @type {number}
+   * @memberof QueuePartJobResponseMachine
+   */
+  maxTiltDeg?: number
 }
 
 /**
@@ -59,6 +67,7 @@ export function QueuePartJobResponseMachineFromJSONTyped(
     name: json['name'] == null ? undefined : json['name'],
     maxRpm: json['maxRpm'] == null ? undefined : json['maxRpm'],
     toolChangeSeconds: json['toolChangeSeconds'] == null ? undefined : json['toolChangeSeconds'],
+    maxTiltDeg: json['maxTiltDeg'] == null ? undefined : json['maxTiltDeg'],
   }
 }
 
@@ -78,5 +87,6 @@ export function QueuePartJobResponseMachineToJSONTyped(
     name: value['name'],
     maxRpm: value['maxRpm'],
     toolChangeSeconds: value['toolChangeSeconds'],
+    maxTiltDeg: value['maxTiltDeg'],
   }
 }

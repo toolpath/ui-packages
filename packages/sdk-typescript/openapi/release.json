@@ -1,7 +1,7 @@
 {
-  "apiVersion": "1.52.0",
+  "apiVersion": "1.53.0",
   "openApiVersion": "3.1.0",
-  "sha256": "9951b2d1b20967561e7115fd32f568d1d5efb83386860a5c4c571d7f6489287d",
+  "sha256": "eea3595c1e8e223354a8e6635c1a716c9ce7dfbe2d358cbdd3b8b8f96da29cc0",
   "generators": {
     "python": "openapi-python-client@0.29.0",
     "typescript": "openapi-generator:typescript-fetch@7.24.0"

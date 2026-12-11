@@ -194,6 +194,9 @@ from .plan_response_stock import PlanResponseStock
 from .plan_response_tools_type_0 import PlanResponseToolsType0
 from .plan_response_workholding import PlanResponseWorkholding
 from .plan_setup import PlanSetup
+from .plan_setup_machine_type_0 import PlanSetupMachineType0
+from .plan_setup_pinch_point import PlanSetupPinchPoint
+from .plan_setup_workholding import PlanSetupWorkholding
 from .plan_spec import PlanSpec
 from .plan_spec_additional_directions_type_0_item import PlanSpecAdditionalDirectionsType0Item
 from .plan_spec_region_threading_item import PlanSpecRegionThreadingItem
@@ -209,7 +212,10 @@ from .plan_spec_region_threading_item_threading_type_0_spec_side import (
 from .plan_spec_setups_item import PlanSpecSetupsItem
 from .plan_spec_setups_item_direction import PlanSpecSetupsItemDirection
 from .plan_spec_setups_item_features_item import PlanSpecSetupsItemFeaturesItem
+from .plan_spec_setups_item_features_item_direction import PlanSpecSetupsItemFeaturesItemDirection
 from .plan_spec_setups_item_features_item_feature_type import PlanSpecSetupsItemFeaturesItemFeatureType
+from .plan_spec_setups_item_machine import PlanSpecSetupsItemMachine
+from .plan_spec_setups_item_workholding import PlanSpecSetupsItemWorkholding
 from .plan_summary import PlanSummary
 from .plan_summary_level import PlanSummaryLevel
 from .plan_summary_material import PlanSummaryMaterial
@@ -269,6 +275,7 @@ from .tool_thread_tip import ToolThreadTip
 from .tool_type import ToolType
 from .toolpath_action import ToolpathAction
 from .toolpath_action_intent import ToolpathActionIntent
+from .toolpath_cam_export import ToolpathCamExport
 from .toolpath_setup import ToolpathSetup
 from .toolpaths_response import ToolpathsResponse
 from .trimmed_feature import TrimmedFeature
@@ -311,6 +318,7 @@ from .update_part_response import UpdatePartResponse
 from .update_part_response_status import UpdatePartResponseStatus
 from .vec_2 import Vec2
 from .vec_3 import Vec3
+from .vise_grip import ViseGrip
 from .wall_facts import WallFacts
 
 __all__ = (
@@ -500,6 +508,9 @@ __all__ = (
     "PlanResponseToolsType0",
     "PlanResponseWorkholding",
     "PlanSetup",
+    "PlanSetupMachineType0",
+    "PlanSetupPinchPoint",
+    "PlanSetupWorkholding",
     "PlanSpec",
     "PlanSpecAdditionalDirectionsType0Item",
     "PlanSpecRegionThreadingItem",
@@ -511,7 +522,10 @@ __all__ = (
     "PlanSpecSetupsItem",
     "PlanSpecSetupsItemDirection",
     "PlanSpecSetupsItemFeaturesItem",
+    "PlanSpecSetupsItemFeaturesItemDirection",
     "PlanSpecSetupsItemFeaturesItemFeatureType",
+    "PlanSpecSetupsItemMachine",
+    "PlanSpecSetupsItemWorkholding",
     "PlanSummary",
     "PlanSummaryLevel",
     "PlanSummaryMaterial",
@@ -564,6 +578,7 @@ __all__ = (
     "ToolLibraryResponse",
     "ToolpathAction",
     "ToolpathActionIntent",
+    "ToolpathCamExport",
     "ToolpathSetup",
     "ToolpathsResponse",
     "ToolThread",
@@ -609,5 +624,6 @@ __all__ = (
     "UpdatePartResponseStatus",
     "Vec2",
     "Vec3",
+    "ViseGrip",
     "WallFacts",
 )

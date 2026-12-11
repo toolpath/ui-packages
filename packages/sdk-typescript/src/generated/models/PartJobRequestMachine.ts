@@ -10,7 +10,7 @@
 
 import { mapValues } from '../runtime.js'
 /**
- * The machine the part is quoted on: `name`, `maxRpm` (the spindle's top speed, rev/min) and `toolChangeSeconds`. Recorded with the plan and echoed back, and carried over by a recalculation. `maxRpm` is applied: every tool is held under it, synthesized or a Fusion tool library’s, so machining times move for a machine that states one; without it a default ceiling of 15000 rev/min applies. Tool changes are never included in machining times; `toolChangeSeconds` is for the caller to price them. Omit for none.
+ * The machine the part is quoted on: `name`, `maxRpm` (the spindle's top speed, rev/min) and `toolChangeSeconds`. Recorded with the plan and echoed back, and carried over by a recalculation. `maxRpm` is applied: every tool is held under it, synthesized or a Fusion tool library’s, so machining times move for a machine that states one; without it a default ceiling of 15000 rev/min applies. Tool changes are never included in machining times; `toolChangeSeconds` is for the caller to price them. `maxTiltDeg` (experimental) is how far the machine tilts its tool, for 3+2 machining. Omit for none.
  * @export
  * @interface PartJobRequestMachine
  */
@@ -33,6 +33,14 @@ export interface PartJobRequestMachine {
    * @memberof PartJobRequestMachine
    */
   toolChangeSeconds?: number
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * How far the machine tilts its tool away from the direction a setup is set up along, in degrees, 0 to 180: 3+2 machining, as a trunnion or a tilting head gives. Above 0, each setup also machines the part’s directions within this of its own, never the opposite one, with the tool held still at that tilt. Not on a vacuum table, where every setup machines along its own direction alone. What is planned for a tilting machine may change from one release to the next. Omit for 0: every setup machines along its own direction alone.
+   * @type {number}
+   * @memberof PartJobRequestMachine
+   */
+  maxTiltDeg?: number
 }
 
 /**
@@ -57,6 +65,7 @@ export function PartJobRequestMachineFromJSONTyped(
     name: json['name'] == null ? undefined : json['name'],
     maxRpm: json['maxRpm'] == null ? undefined : json['maxRpm'],
     toolChangeSeconds: json['toolChangeSeconds'] == null ? undefined : json['toolChangeSeconds'],
+    maxTiltDeg: json['maxTiltDeg'] == null ? undefined : json['maxTiltDeg'],
   }
 }
 
@@ -76,5 +85,6 @@ export function PartJobRequestMachineToJSONTyped(
     name: value['name'],
     maxRpm: value['maxRpm'],
     toolChangeSeconds: value['toolChangeSeconds'],
+    maxTiltDeg: value['maxTiltDeg'],
   }
 }

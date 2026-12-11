@@ -48,10 +48,32 @@ class PartResponse:
             `preparationId`. Null on part results made before Engine API 1.41.0; analyze the part again to get one.
         units (ReportUnits):
         regions (list[Region]): Recognized B-rep regions, ordered by region index.
-        features (list[PartFeature]): Features recognized during this processing run.
+        features (list[PartFeature]): Features recognized during this processing run: those of `candidateDirections`,
+            and for a result with a `maxTiltDeg` those of `tiltDirections` too.
         candidate_directions (list[Vec3]): Directions the part was analyzed from, and so the ones its features, a
             `setupPlan` and a `planSpec` can name: those the directions analysis chose, best first, then the added
-            directions it could analyze the part from, in the order added.
+            directions it could analyze the part from, in the order added. For a result made with a `maxTiltDeg`, features
+            may also be read from `tiltDirections`, which a setup cannot be along but a stated feature’s `direction` can
+            name.
+        max_tilt_deg (float | None): **Experimental.** Available now and still gaining functionality. It may change in
+            breaking ways in a minor API release; each such change is listed in the release notes, so check them before
+            upgrading.
+
+            The tilt, in degrees, this result was read for: the part’s `maxTiltDeg` when it was queued. Its `features` then
+            also hold those of `tiltDirections`, which may be none: the part may have no direction such a machine would tilt
+            to, and a reading that failed leaves the analysis standing with none. Null for a result read for no tilt.
+        tilt_directions (list[Vec3]): **Experimental.** Available now and still gaining functionality. It may change in
+            breaking ways in a minor API release; each such change is listed in the release notes, so check them before
+            upgrading.
+
+            The directions a machine tilting `maxTiltDeg` would tilt to from the `candidateDirections`, which a setup is
+            never along, in the order Toolpath chose them, a direction with only a profile included. A result read before
+            they were recorded lists instead every `machiningDirection` of `features` that is not one of
+            `candidateDirections`, in direction order (x, then y, then z). Their features are listed for a `planSpec` to
+            state one with that `direction` in a setup within the tilt of it, but for profiles, which are never machined
+            tilted; none has a datasheet yet. They are not trimmed for any setup: one over a region a setup would stand the
+            part on is still listed, and stated in a plan it is planned as stated. A plan on a machine of another tilt, or
+            held otherwise, may read them otherwise, under other `featureTag`s. Empty where `maxTiltDeg` is null.
         discovered_directions (list[Vec3] | None): Every direction detected on the part, best first — the axes of its
             holes and curved walls, the normals of its planes and the axes of its prisms, each both ways round.
             `candidateDirections` were chosen from these, and any other can be added to the part with **Analyze a part**:
@@ -102,6 +124,8 @@ class PartResponse:
     regions: list[Region]
     features: list[PartFeature]
     candidate_directions: list[Vec3]
+    max_tilt_deg: float | None
+    tilt_directions: list[Vec3]
     discovered_directions: list[Vec3] | None
     added_directions: list[Vec3] | None
     direction_z_bounds: list[DirectionZBounds] | None
@@ -155,6 +179,14 @@ class PartResponse:
         for candidate_directions_item_data in self.candidate_directions:
             candidate_directions_item = candidate_directions_item_data.to_dict()
             candidate_directions.append(candidate_directions_item)
+
+        max_tilt_deg: float | None
+        max_tilt_deg = self.max_tilt_deg
+
+        tilt_directions = []
+        for tilt_directions_item_data in self.tilt_directions:
+            tilt_directions_item = tilt_directions_item_data.to_dict()
+            tilt_directions.append(tilt_directions_item)
 
         discovered_directions: list[dict[str, Any]] | None
         if isinstance(self.discovered_directions, list):
@@ -248,6 +280,8 @@ class PartResponse:
                 "regions": regions,
                 "features": features,
                 "candidateDirections": candidate_directions,
+                "maxTiltDeg": max_tilt_deg,
+                "tiltDirections": tilt_directions,
                 "discoveredDirections": discovered_directions,
                 "addedDirections": added_directions,
                 "directionZBounds": direction_z_bounds,
@@ -324,6 +358,20 @@ class PartResponse:
             candidate_directions_item = Vec3.from_dict(candidate_directions_item_data)
 
             candidate_directions.append(candidate_directions_item)
+
+        def _parse_max_tilt_deg(data: object) -> float | None:
+            if data is None:
+                return data
+            return cast(float | None, data)
+
+        max_tilt_deg = _parse_max_tilt_deg(d.pop("maxTiltDeg"))
+
+        tilt_directions = []
+        _tilt_directions = d.pop("tiltDirections")
+        for tilt_directions_item_data in _tilt_directions:
+            tilt_directions_item = Vec3.from_dict(tilt_directions_item_data)
+
+            tilt_directions.append(tilt_directions_item)
 
         def _parse_discovered_directions(data: object) -> list[Vec3] | None:
             if data is None:
@@ -521,6 +569,8 @@ class PartResponse:
             regions=regions,
             features=features,
             candidate_directions=candidate_directions,
+            max_tilt_deg=max_tilt_deg,
+            tilt_directions=tilt_directions,
             discovered_directions=discovered_directions,
             added_directions=added_directions,
             direction_z_bounds=direction_z_bounds,

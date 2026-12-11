@@ -16,8 +16,11 @@ T = TypeVar("T", bound="PlanResponseSetupPlanType0")
 class PlanResponseSetupPlanType0:
     """The plan’s own statement of itself, in the shape a request’s `setupPlan` takes: every setup in order, its direction,
     and the features planned from it. Sent back with the same `doneRegions`, tool crib, material and machine, under the
-    same `kernelVersion`, it plans the same, so it is what a caller edits to restate the plan. Its tags belong to this
-    plan’s `kernelVersion`. Null for a plan with no setup and for plans made before it was recorded.
+    same `kernelVersion`, it plans the same on a machine that does not tilt its tool. On one that does
+    (`machine.maxTiltDeg`, experimental), every setup and feature it states is kept, but the planner may add a setup
+    where that plans better. It is what a caller edits to restate the plan. Its tags belong to this plan’s
+    `kernelVersion`. Null for a plan with no setup, for a plan whose `planSpec.setups` make more than one group of
+    settings, which a setup plan cannot state, and for plans made before it was recorded.
 
         Attributes:
             setups (list[PlanResponseSetupPlanType0SetupsItem]):

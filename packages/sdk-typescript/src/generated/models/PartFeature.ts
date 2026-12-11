@@ -43,7 +43,7 @@ export interface PartFeature {
    */
   featureType: string
   /**
-   * Access direction from which the kernel extracted this feature.
+   * Access direction from which the kernel extracted this feature: one of its part result’s `candidateDirections`, or of its `tiltDirections` (experimental).
    * @type {Vec3}
    * @memberof PartFeature
    */

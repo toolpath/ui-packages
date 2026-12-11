@@ -461,7 +461,7 @@ export class PartsApi extends runtime.BaseAPI {
   }
 
   /**
-   * Queues machining analysis for an uploaded part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the result with **Get a part** (`GET /v1/parts/{id}`). A body may add `directions` to analyze the part from beyond those the directions analysis chose.
+   * Queues machining analysis for an uploaded part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the result with **Get a part** (`GET /v1/parts/{id}`). A body may add `directions` to analyze the part from beyond those the directions analysis chose, and set the `maxTiltDeg` (experimental) of a machine whose tilt directions’ features to list as well.
    * Analyze a part
    */
   async updatePartRaw(
@@ -477,7 +477,7 @@ export class PartsApi extends runtime.BaseAPI {
   }
 
   /**
-   * Queues machining analysis for an uploaded part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the result with **Get a part** (`GET /v1/parts/{id}`). A body may add `directions` to analyze the part from beyond those the directions analysis chose.
+   * Queues machining analysis for an uploaded part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the result with **Get a part** (`GET /v1/parts/{id}`). A body may add `directions` to analyze the part from beyond those the directions analysis chose, and set the `maxTiltDeg` (experimental) of a machine whose tilt directions’ features to list as well.
    * Analyze a part
    */
   async updatePart(

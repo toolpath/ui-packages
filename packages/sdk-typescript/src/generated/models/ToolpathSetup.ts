@@ -35,6 +35,14 @@ export interface ToolpathSetup {
    * @memberof ToolpathSetup
    */
   actions: Array<ToolpathAction>
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * 15-minute URL for what holds the part in this setup (GLB, part coordinates, mm): the fixture its features were measured under, one node per mesh, named by position (`fixture 1`, `fixture 2`, …) in no particular order. Null in thin air, on a vacuum table, which has no mesh, where the model is unavailable, and for plans calculated before Engine API 1.53.0. A plain GLB, like `meshGlbUrl`: no glTF extension is needed to read it. It is stored gzipped and served with `Content-Encoding: gzip` whatever the request’s `Accept-Encoding`: browsers and `fetch` undo that on their own, but curl without `--compressed`, wget, Python’s `urllib`, and Java’s and .NET’s HTTP clients by default hand back the gzipped bytes, which must be gunzipped before the GLB is parsed.
+   * @type {string}
+   * @memberof ToolpathSetup
+   */
+  fixtureUrl: string | null
 }
 
 /**
@@ -43,6 +51,7 @@ export interface ToolpathSetup {
 export function instanceOfToolpathSetup(value: object): value is ToolpathSetup {
   if (!('idx' in value) || value['idx'] === undefined) return false
   if (!('actions' in value) || value['actions'] === undefined) return false
+  if (!('fixtureUrl' in value) || value['fixtureUrl'] === undefined) return false
   return true
 }
 
@@ -57,6 +66,7 @@ export function ToolpathSetupFromJSONTyped(json: any, ignoreDiscriminator: boole
   return {
     idx: json['idx'],
     actions: (json['actions'] as Array<any>).map(ToolpathActionFromJSON),
+    fixtureUrl: json['fixtureUrl'],
   }
 }
 
@@ -75,5 +85,6 @@ export function ToolpathSetupToJSONTyped(
   return {
     idx: value['idx'],
     actions: (value['actions'] as Array<any>).map(ToolpathActionToJSON),
+    fixtureUrl: value['fixtureUrl'],
   }
 }

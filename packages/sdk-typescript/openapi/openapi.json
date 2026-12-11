@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Toolpath Engine API",
-    "version": "1.52.0",
+    "version": "1.53.0",
     "description": "Public REST API for Toolpath engine operations.\n\n**Waiting for a job.** Every operation that queues work answers `202` with a `jobId`.\nWait for it with **Stream job updates** (`GET /v1/jobs/{id}/events`), a server-sent event\nstream that sends the job at once, sends it again on every change, and closes after\nsending `succeeded` or `failed`. Both are final. An attempt exceeding its configured\ndeadline (default 300 seconds) fails without retry. Exhausted queue deliveries are\nrecovered by the worker from its DLQ, usually within a few minutes after the last\ndelivery with healthy consumers; outages delay recovery. A job still queued after\n24 hours fails. Read the result as soon as the stream sends `succeeded`, and report the `error`\nas soon as it sends `failed`. Do not wait by calling **Get a job** or a result endpoint in\na loop: a stream is one request however long the job runs, while a loop spends one request\nof the key’s rate limit on every call. In a browser, read the stream with `fetch` and an\nSSE parser: `EventSource` cannot send the `Authorization` header.\n\n**Experimental.** Machining plans and toolpath calculation — creating, listing, and reading\nplans, calculating toolpaths, and reading toolpath results and machining time — and\nmulti-body CAD files, under the `Files` tag, are experimental: available now but still\ngaining functionality; planned additions include plan constraints and specifying material and\nstock, among others. You can build against them today, but they may change substantially in a\nminor release — reshaped, renamed, or removed — where the rest of the API keeps breaking\nchanges for a major version, apart from small ones with no material effect on clients. Every\nbreaking change is listed in the release notes, so check them before upgrading. Plan and\ntoolpath operations are grouped under the `Plans` and `Toolpaths` tags; every experimental\noperation, field, and schema is marked `x-toolpath-experimental`.\n\n**Units.** All dimensional values — in parts and in feature details — are in\nmillimetres; all angles are in degrees. Each part response also states this in its `units` field.\n\n**Browser use.** CORS is per API key: a request only receives an\n`Access-Control-Allow-Origin` header when its `Origin` is in the allowlist configured on the\nkey used (set when creating or editing the key in the portal). A key with no allowed origins\nis server-to-server only. A Bearer API key placed in client-side JavaScript is readable by\nanyone — restrict its origins, prefer a key granted read access only (writes made with it\nare rejected with 403 `read_only_key`), or proxy requests through your own server.\n\n**Access and billing.** An API key is granted read and write access separately in each area\nof the API — the core API (uploads, part display, holders, and jobs), DFM (part analysis,\nfeature datasheets, and plans), and Quoting (toolpaths and machining time) — and that access\ncan be edited on an existing key in the portal. Every operation states its area in its\n`x-toolpath-product` field (`core`, `dfm`, or `quoting`) and whether the call is billed in\n`x-toolpath-metered`. Reads are free but still belong to their product: reading a plan needs\nDFM access, and reading toolpaths needs Quoting. `GET` reads; every other method writes. A key\nwith no access to the operation’s area is refused with 403 `product_mismatch`; one with read\naccess used for a write is refused with 403 `read_only_key`."
   },
   "tags": [
@@ -819,6 +819,13 @@
                 "z": 0
               }
             ]
+          },
+          "maxTiltDeg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 180,
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow far a machine the part may be machined on tilts its tool, in degrees, 0 to 180, as a plan’s `machine.maxTiltDeg` states it: the analysis also lists the features of the directions such a machine would tilt to from the part’s `candidateDirections` (the result’s `tiltDirections`), so a `planSpec` can state one with that `direction`. Kept on the part like `directions`: every later analysis reads them too until a request sets another tilt, and 0 sets none. Omit to keep the part’s. The list is not trimmed for any setup: a feature a setup would stand the part on is still listed, and stated in a plan it is planned as stated. Such a feature has no datasheet yet. Tilt directions are not added directions and do not count toward the 12, and the analysis is metered as one, as without a tilt.",
+            "x-toolpath-experimental": true
           }
         },
         "additionalProperties": false
@@ -912,14 +919,30 @@
             "items": {
               "$ref": "#/components/schemas/PartFeature"
             },
-            "description": "Features recognized during this processing run."
+            "description": "Features recognized during this processing run: those of `candidateDirections`, and for a result with a `maxTiltDeg` those of `tiltDirections` too."
           },
           "candidateDirections": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Vec3"
             },
-            "description": "Directions the part was analyzed from, and so the ones its features, a `setupPlan` and a `planSpec` can name: those the directions analysis chose, best first, then the added directions it could analyze the part from, in the order added."
+            "description": "Directions the part was analyzed from, and so the ones its features, a `setupPlan` and a `planSpec` can name: those the directions analysis chose, best first, then the added directions it could analyze the part from, in the order added. For a result made with a `maxTiltDeg`, features may also be read from `tiltDirections`, which a setup cannot be along but a stated feature’s `direction` can name."
+          },
+          "maxTiltDeg": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe tilt, in degrees, this result was read for: the part’s `maxTiltDeg` when it was queued. Its `features` then also hold those of `tiltDirections`, which may be none: the part may have no direction such a machine would tilt to, and a reading that failed leaves the analysis standing with none. Null for a result read for no tilt.",
+            "x-toolpath-experimental": true
+          },
+          "tiltDirections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vec3"
+            },
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe directions a machine tilting `maxTiltDeg` would tilt to from the `candidateDirections`, which a setup is never along, in the order Toolpath chose them, a direction with only a profile included. A result read before they were recorded lists instead every `machiningDirection` of `features` that is not one of `candidateDirections`, in direction order (x, then y, then z). Their features are listed for a `planSpec` to state one with that `direction` in a setup within the tilt of it, but for profiles, which are never machined tilted; none has a datasheet yet. They are not trimmed for any setup: one over a region a setup would stand the part on is still listed, and stated in a plan it is planned as stated. A plan on a machine of another tilt, or held otherwise, may read them otherwise, under other `featureTag`s. Empty where `maxTiltDeg` is null.",
+            "x-toolpath-experimental": true
           },
           "discoveredDirections": {
             "type": [
@@ -1039,6 +1062,8 @@
           "regions",
           "features",
           "candidateDirections",
+          "maxTiltDeg",
+          "tiltDirections",
           "discoveredDirections",
           "addedDirections",
           "directionZBounds",
@@ -1142,7 +1167,7 @@
           },
           "machiningDirection": {
             "$ref": "#/components/schemas/Vec3",
-            "description": "Access direction from which the kernel extracted this feature."
+            "description": "Access direction from which the kernel extracted this feature: one of its part result’s `candidateDirections`, or of its `tiltDirections` (experimental)."
           },
           "axis": {
             "anyOf": [
@@ -1713,7 +1738,7 @@
                 "type": "null"
               }
             ],
-            "description": "Generated machining detail, or null when this feature has no detail yet."
+            "description": "Generated machining detail, or null when this feature has no detail yet. Always null, however it is asked for, for a feature whose `machiningDirection` is one of its part result’s `tiltDirections` (experimental): none is collected for those yet."
           },
           "contours": {
             "type": [
@@ -1726,7 +1751,7 @@
                 "$ref": "#/components/schemas/ContourCurve"
               }
             },
-            "description": "The feature’s plan-view outline, returned with `include=contours`: loops of exact segments and arcs, as x and y in mm in `toolFrame`, the frame its datasheet’s heights are in. A closed loop no other holds runs counterclockwise and an island inside one clockwise; a wall’s loops keep the material on their left. Empty for a feature with none — a hole, which is its circle; an undercut — and where the kernel could not project it; null where the feature has not been measured since Engine API 1.39.0."
+            "description": "The feature’s plan-view outline, returned with `include=contours`: loops of exact segments and arcs, as x and y in mm in `toolFrame`, the frame its datasheet’s heights are in. A closed loop no other holds runs counterclockwise and an island inside one clockwise; a wall’s loops keep the material on their left. Empty for a feature with none — a hole, which is its circle; an undercut — and where the kernel could not project it; null where the feature has not been measured since Engine API 1.39.0, and always for a feature of one of its part result’s `tiltDirections` (experimental), which is never measured."
           },
           "wallContours": {
             "type": [
@@ -1961,10 +1986,17 @@
               "toolChangeSeconds": {
                 "type": "number",
                 "minimum": 0
+              },
+              "maxTiltDeg": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 180,
+                "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow far the machine tilts its tool away from the direction a setup is set up along, in degrees, 0 to 180: 3+2 machining, as a trunnion or a tilting head gives. Above 0, each setup also machines the part’s directions within this of its own, never the opposite one, with the tool held still at that tilt. Not on a vacuum table, where every setup machines along its own direction alone. What is planned for a tilting machine may change from one release to the next. Omit for 0: every setup machines along its own direction alone.",
+                "x-toolpath-experimental": true
               }
             },
             "additionalProperties": false,
-            "description": "The machine the job was recorded against — the request’s, or null when it named none — and whose `maxRpm` its tools are held under."
+            "description": "The machine the job was recorded against — the request’s, or null when it named none — and whose `maxRpm` its tools are held under, and `maxTiltDeg` its setups tilt within."
           },
           "setupPlan": {
             "type": [
@@ -2162,6 +2194,18 @@
             "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe height of the vacuum table’s spoilboard, in mm, 0 for none; null under any other workholding.",
             "x-toolpath-experimental": true
           },
+          "viseGrip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViseGrip"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow far the vise’s jaws reach, in mm — the request’s, or the default when it named none; null under any other workholding.",
+            "x-toolpath-experimental": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -2184,6 +2228,7 @@
           "fallbackTools",
           "workholding",
           "spoilboardHeight",
+          "viseGrip",
           "status"
         ]
       },
@@ -3078,7 +3123,7 @@
                     "z"
                   ],
                   "additionalProperties": false,
-                  "description": "The direction the setup machines from (its tool axis): one of the part’s `candidateDirections`, passed back exactly as served."
+                  "description": "The direction the part is set up along, which the setup machines from with its tool straight: one of the part’s `candidateDirections`, passed back exactly as served. On a machine that tilts its tool (`machine.maxTiltDeg`, experimental), the setup also machines directions within that tilt of it."
                 },
                 "exclusiveRegions": {
                   "type": "array",
@@ -3088,7 +3133,7 @@
                     "maximum": 4294967295
                   },
                   "maxItems": 20000,
-                  "description": "Regions no other setup may machine. That is all they say: they do not make this setup machine them, and one no feature of the setup’s direction holds is refused, since the setup cannot reach it. A region the plan skips — in `skippedRegions`, or left at size by the job’s stock body — is the exception: it stays skipped, and naming it here changes nothing. A feature of another direction holding one is planned as what is left of it. Omit for none."
+                  "description": "Regions no other setup may machine. That is all they say: they do not make this setup machine them, and one no feature of the setup’s direction, or of one it tilts its tool to, holds is refused, since the setup cannot reach it. A region the plan skips — in `skippedRegions`, or left at size by the job’s stock body — is the exception: it stays skipped, and naming it here changes nothing. A feature of another direction holding one is planned as what is left of it. Omit for none."
                 },
                 "features": {
                   "type": "array",
@@ -3145,6 +3190,28 @@
                           "circular_wall"
                         ],
                         "description": "The type the regions are read as, in the snake_case of a part feature’s `featureType`. State it to restate a feature as it is listed — by the part, or by a plan’s `planSpec` — since a type can say more than its regions do: a profile’s regions alone read as a wall. Leave it out for regions of your own, such as a listed feature’s regions edited, and they are read as the narrowest type they make. Regions that are not the type stated fail the job."
+                      },
+                      "direction": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          },
+                          "z": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y",
+                          "z"
+                        ],
+                        "additionalProperties": false,
+                        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe direction the feature is machined from: one of the part’s `candidateDirections`, or one a plan’s `planSpec` states for a feature, passed back exactly as served. Omit for the setup’s own, which it must be unless the setup’s machine tilts its tool (`machine.maxTiltDeg`) and the setup is not held on a vacuum table: then it may be any within that tilt of the setup’s but the opposite, and the setup machines the feature with its tool tilted to it. One the setup does not reach fails the job (`refused_plan_spec:`).",
+                        "x-toolpath-experimental": true
                       }
                     },
                     "required": [
@@ -3155,13 +3222,90 @@
                   },
                   "maxItems": 5000,
                   "description": "Features the setup must machine, whether or not a tool cuts them: a floor, not a ceiling, so the setup machines what else it can. Omit for none."
+                },
+                "machine": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "maxRpm": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    },
+                    "toolChangeSeconds": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "maxTiltDeg": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 180,
+                      "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow far the machine tilts its tool away from the direction a setup is set up along, in degrees, 0 to 180: 3+2 machining, as a trunnion or a tilting head gives. Above 0, each setup also machines the part’s directions within this of its own, never the opposite one, with the tool held still at that tilt. Not on a vacuum table, where every setup machines along its own direction alone. What is planned for a tilting machine may change from one release to the next. Omit for 0: every setup machines along its own direction alone.",
+                      "x-toolpath-experimental": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe machine this setup runs on, as the request’s `machine`. Omit to take the request’s, else the plan’s on a recalculation, else the default. Consecutive setups whose settings all match form a group. Adjacent groups are planned together, balancing work across their setups, unless a change of tool crib, fallback tools or the machine’s `maxRpm`, or a direction stated again, starts a new planning job, planned in order over what the setups before it leave. Setups Toolpath adds take the last stated setup’s settings, but tilt as far as any setup of their planning job does. A stated setup with nothing to machine is left out of the plan.",
+                  "x-toolpath-experimental": true
+                },
+                "toolCrib": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/ImplicitToolLibrary"
+                      },
+                      {
+                        "$ref": "#/components/schemas/FusionToolLibrary"
+                      }
+                    ],
+                    "discriminator": {
+                      "propertyName": "kind",
+                      "mapping": {
+                        "implicit": "#/components/schemas/ImplicitToolLibrary",
+                        "fusion": "#/components/schemas/FusionToolLibrary"
+                      }
+                    }
+                  },
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe tool crib this setup’s tools come from, as the request’s `toolCrib`. The request’s cribs name at most 16 Fusion libraries in all. Omit to take the request’s, else the plan’s on a recalculation, else the default. Consecutive setups whose settings all match form a group. Adjacent groups are planned together, balancing work across their setups, unless a change of tool crib, fallback tools or the machine’s `maxRpm`, or a direction stated again, starts a new planning job, planned in order over what the setups before it leave. Setups Toolpath adds take the last stated setup’s settings, but tilt as far as any setup of their planning job does. A stated setup with nothing to machine is left out of the plan.",
+                  "x-toolpath-experimental": true
+                },
+                "fallbackTools": {
+                  "type": "boolean",
+                  "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nWhether this setup plans what its crib cannot with fallback tools, as the request’s `fallbackTools`. Omit to take the request’s, else false: a recalculation does not keep the plan’s. Consecutive setups whose settings all match form a group. Adjacent groups are planned together, balancing work across their setups, unless a change of tool crib, fallback tools or the machine’s `maxRpm`, or a direction stated again, starts a new planning job, planned in order over what the setups before it leave. Setups Toolpath adds take the last stated setup’s settings, but tilt as far as any setup of their planning job does. A stated setup with nothing to machine is left out of the plan.",
+                  "x-toolpath-experimental": true
+                },
+                "workholding": {
+                  "type": "string",
+                  "enum": [
+                    "thinAir",
+                    "syntheticVise",
+                    "vacuumTable"
+                  ],
+                  "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow this setup holds the part, as the request’s `workholding`. Omit to take the request’s, else the plan’s on a recalculation, else the default. Consecutive setups whose settings all match form a group. Adjacent groups are planned together, balancing work across their setups, unless a change of tool crib, fallback tools or the machine’s `maxRpm`, or a direction stated again, starts a new planning job, planned in order over what the setups before it leave. Setups Toolpath adds take the last stated setup’s settings, but tilt as far as any setup of their planning job does. A stated setup with nothing to machine is left out of the plan.",
+                  "x-toolpath-experimental": true
+                },
+                "spoilboardHeight": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 762,
+                  "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe height of this setup’s vacuum table’s spoilboard, in mm. Only with a setup held on a `vacuumTable`; otherwise refused (`spoilboard_without_vacuum_table`). Omit to take the request’s where the request is held on one too, else none (0).",
+                  "x-toolpath-experimental": true
+                },
+                "viseGrip": {
+                  "$ref": "#/components/schemas/ViseGrip",
+                  "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow far this setup’s vise’s jaws reach up what they close on, in mm, as the request’s `viseGrip`. Only with a setup held in a `syntheticVise`; otherwise refused (`vise_grip_without_vise`). Omit to take the request’s where the request is held in one too, else the default, 3 to 10 mm. A grip equal to the default groups as one left out.",
+                  "x-toolpath-experimental": true
                 }
               },
               "required": [
                 "direction"
               ],
-              "additionalProperties": false,
-              "description": "A setup the plan starts with: its direction, and what it must and may machine."
+              "additionalProperties": false
             },
             "maxItems": 64,
             "description": "The plan’s first setups, in machining order. The planner may add setups after them, never before or between them. Omit for none: the planner chooses every setup."
@@ -3200,6 +3344,28 @@
         ],
         "additionalProperties": false,
         "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nA plan stated by region index: the region space it is in, the regions it skips, the threads its holes receive, the setups it starts with, and the features each must machine. Everything it leaves open, the planner fills in. A field left out takes its default. A plan read serves its own completed, every field written out and every feature’s type stated, to edit and send back. A spec holds at most 20,000 region indices over all its lists, each `regionThreading` entry counting as 50.",
+        "x-toolpath-experimental": true
+      },
+      "ViseGrip": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "How far the jaws reach up at the least, in mm, over 0."
+          },
+          "max": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "How far they may be raised to reach up, in mm, no less than `min`."
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ],
+        "additionalProperties": false,
+        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow far a synthetic vise’s jaws reach up whatever they close on, stock or part, in mm.",
         "x-toolpath-experimental": true
       },
       "AutomaticFlatBarStock": {
@@ -3862,10 +4028,17 @@
               "toolChangeSeconds": {
                 "type": "number",
                 "minimum": 0
+              },
+              "maxTiltDeg": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 180,
+                "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow far the machine tilts its tool away from the direction a setup is set up along, in degrees, 0 to 180: 3+2 machining, as a trunnion or a tilting head gives. Above 0, each setup also machines the part’s directions within this of its own, never the opposite one, with the tool held still at that tilt. Not on a vacuum table, where every setup machines along its own direction alone. What is planned for a tilting machine may change from one release to the next. Omit for 0: every setup machines along its own direction alone.",
+                "x-toolpath-experimental": true
               }
             },
             "additionalProperties": false,
-            "description": "The machine the part is quoted on: `name`, `maxRpm` (the spindle's top speed, rev/min) and `toolChangeSeconds`. Recorded with the plan and echoed back, and carried over by a recalculation. `maxRpm` is applied: every tool is held under it, synthesized or a Fusion tool library’s, so machining times move for a machine that states one; without it a default ceiling of 15000 rev/min applies. Tool changes are never included in machining times; `toolChangeSeconds` is for the caller to price them. Omit for none.",
+            "description": "The machine the part is quoted on: `name`, `maxRpm` (the spindle's top speed, rev/min) and `toolChangeSeconds`. Recorded with the plan and echoed back, and carried over by a recalculation. `maxRpm` is applied: every tool is held under it, synthesized or a Fusion tool library’s, so machining times move for a machine that states one; without it a default ceiling of 15000 rev/min applies. Tool changes are never included in machining times; `toolChangeSeconds` is for the caller to price them. `maxTiltDeg` (experimental) is how far the machine tilts its tool, for 3+2 machining. Omit for none.",
             "example": {
               "name": "Haas VF-2",
               "maxRpm": 8100,
@@ -3940,7 +4113,7 @@
               "setups"
             ],
             "additionalProperties": false,
-            "description": "The setup plan to extend: setups in machining order, each stated as one `orientations` entry — a setup machines from one direction — naming the features (`featureTag`, hex) to machine from its `direction`. A direction must be one of the part’s `candidateDirections` — the kernel’s choice, or one added with **Analyze a part** — passed back exactly as served (a unit vector), and a feature is named under its own direction. The plan made keeps these setups first, in this order, each holding at least the features named (and every other offered feature of its direction), and appends setups where the part needs more. A plan read serves its own `setupPlan`, which can be edited and sent back. Tags are stable only within one `kernelVersion`. A feature named is machined where it is named whatever it needs: one no tool in the crib cuts is planned all the same, its passes left `unmachined`. It also keeps its regions from every other feature, in every direction: a feature that shares one is planned as what is left of it, under a tag of its own that the plan’s `trimmedFeatures` describes, and the plan’s `setupPlan` may name that tag in turn. A statement the kernel cannot honor fails the job, whose `error` begins `refused_user_plan:` and gives one clause per refused statement. Omit or null for the kernel’s own plan; on **Calculate a plan’s toolpaths**, omit to keep the plan’s statement and null to clear it — a request stating a `planSpec` drops it, as a `planSpec` takes its place.",
+            "description": "The setup plan to extend: setups in machining order, each stated as one `orientations` entry — a setup machines from one direction — naming the features (`featureTag`, hex) to machine from its `direction`. A direction must be one of the part’s `candidateDirections` — the kernel’s choice, or one added with **Analyze a part** — passed back exactly as served (a unit vector), and a feature is named under its own direction. Only features of `candidateDirections` can be named: a feature of one of a part result’s `tiltDirections` (experimental) is stated in a `planSpec`, by its `regions` with its `direction`, and a tag of one here is refused. The plan made keeps these setups first, in this order, each holding at least the features named (and every other offered feature of its direction), and appends setups where the part needs more. A plan read serves its own `setupPlan`, which can be edited and sent back. Tags are stable only within one `kernelVersion`. A feature named is machined where it is named whatever it needs: one no tool in the crib cuts is planned all the same, its passes left `unmachined`. It also keeps its regions from every other feature, in every direction: a feature that shares one is planned as what is left of it, under a tag of its own that the plan’s `trimmedFeatures` describes, and the plan’s `setupPlan` may name that tag in turn. A statement the kernel cannot honor fails the job, whose `error` begins `refused_user_plan:` and gives one clause per refused statement. Omit or null for the kernel’s own plan; on **Calculate a plan’s toolpaths**, omit to keep the plan’s statement and null to clear it — a request stating a `planSpec` drops it, as a `planSpec` takes its place.",
             "example": {
               "setups": [
                 {
@@ -4017,7 +4190,7 @@
               }
             ],
             "x-toolpath-experimental": true,
-            "description": "The plan to make, stated by region index, in place of `setupPlan` and `doneRegions`, which are refused beside it (400). Its indices are into the `regions` of the response its `preparationId` was read from — the part, or a plan’s `planSpec` — and a job that prepares the part otherwise fails, its `error` beginning `stale_regions:`: analyze the part again and read its regions afresh. A part feature holding a region the spec names — a skipped one, one exclusive to a setup of another direction, or one of a stated feature — is planned as what is left of it, under a tag of its own that the plan’s `trimmedFeatures` describes. A statement the kernel cannot honor fails the job, whose `error` begins `refused_plan_spec:` and gives one clause per refused statement, each beginning with where it is: `setup 1:`, `setup 1: feature 0`, `additional direction 0:` or `the plan spec:`. A plan read serves the plan’s completed spec as `planSpec`, which can be edited and sent back. Omit or null for none; on **Calculate a plan’s toolpaths**, omit to keep the plan’s, whatever else the request changes, and null to clear it — a request stating a `planSpec` drops the plan’s `setupPlan` and `doneRegions`, and one stating either of those drops its `planSpec`. **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.",
+            "description": "The plan to make, stated by region index, in place of `setupPlan` and `doneRegions`, which are refused beside it (400). Its indices are into the `regions` of the response its `preparationId` was read from — the part, or a plan’s `planSpec` — and a job that prepares the part otherwise fails, its `error` beginning `stale_regions:`: analyze the part again and read its regions afresh. A part feature holding a region the spec names — a skipped one, one exclusive to a setup of another direction, or one of a stated feature — is planned as what is left of it, under a tag of its own that the plan’s `trimmedFeatures` describes. A statement the kernel cannot honor fails the job, whose `error` begins `refused_plan_spec:` and gives one clause per refused statement, each beginning with where it is: `setup 1:`, `setup 1: feature 0`, `additional direction 0:` or `the plan spec:`. A plan read serves the plan’s completed spec as `planSpec`, which can be edited and sent back. A stated setup may state its own `machine`, `toolCrib`, `fallbackTools`, `workholding`, `spoilboardHeight` and `viseGrip` (experimental), refused (400) where one states a spoilboard off a vacuum table (`spoilboard_without_vacuum_table`), a vise’s grip out of a vise (`vise_grip_without_vise`) or with its `min` over its `max` (`invalid_vise_grip`), where the request’s and the setups’ cribs name more than 16 Fusion tool libraries in all (`too_many_tool_libraries`), and where the setups are planned as more than 16 planning jobs, each setup setting saying what starts one (`too_many_setup_groups`). Omit or null for none; on **Calculate a plan’s toolpaths**, omit to keep the plan’s, whatever else the request changes, its setups’ settings included, and null to clear it — a request stating a `planSpec` drops the plan’s `setupPlan` and `doneRegions`, and one stating either of those drops its `planSpec`. A plan whose spec can no longer be read is not recalculated without it (409 `saved_plan_spec_unreadable`): state a `planSpec`, null included, or a non-null `setupPlan` or `doneRegions`, to replace it. **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.",
             "example": {
               "preparationId": "9c1e5a07d3b2f418",
               "skippedRegions": [
@@ -4114,7 +4287,7 @@
               "syntheticVise",
               "vacuumTable"
             ],
-            "description": "How the part is held. `thinAir`, the default, holds it by nothing: the optimistic answer, since a fixture only ever takes reach away. `syntheticVise` holds it in a vise, its jaws along each setup’s y, so a jaw blocks the reach it would; the jaws are the same width in every setup, wide enough to span the part however the setup turns it. The first setup grips the initial stock, every later setup the part as cut; the jaws reach 3 to 10 mm up whatever they close on: from 3 mm, raised until they stop just under the part where it would stand beside them, and never past half its height. `vacuumTable` (experimental) holds it down on a vacuum table: the first setup lays the initial stock on it, every later setup the part as cut. Nothing of it stands beside or above the part, so a setup reaches what it would in thin air but for a feature whose bottom lies within 0.254 mm of the table, such as a through hole or the outline with no stock left under the part, which is given no tool; the first setup reaches those with stock left under the part (`oversizeZBottom`, `gripStock`), and every setup over a spoilboard (`spoilboardHeight`). A setup with next to no flat face lying on the table cannot be held, and the plan takes a setup more rather than machine there. Held either way, the planner chooses the first setup among the directions the stock can be gripped in. Fixed stock is gripped only in the directions the part fits it squared up in; where it fits in none — or not in the direction a `setupPlan` or `planSpec` states its first setup in — the job fails, its `error` beginning `part_outside_initial_stock:` and naming each direction. With no first setup stated, a job whose initial stock the fixture can hold in none of those directions — round stock lying on a vacuum table, say — fails, its `error` beginning `unholdable_initial_stock:`; a stated first setup is planned all the same. A job the fixture holds in some such direction, but none of which has a first setup to plan, fails, its `error` beginning `invalid_argument: setup planning: no fixture on the initial stock holds a first setup`. A `setupPlan` or `planSpec` whose first setup cannot start fails as `refused_user_plan:` or `refused_plan_spec:`. Faces a jaw leaves out of reach are reported as the plan’s `issues`. Omit on **Calculate a plan’s toolpaths** to keep the plan’s.",
+            "description": "How the part is held. `thinAir`, the default, holds it by nothing: the optimistic answer, since a fixture only ever takes reach away. `syntheticVise` holds it in a vise, its jaws along each setup’s y, so a jaw blocks the reach it would; the jaws are the same width in every setup, wide enough to span the part however the setup turns it. The first setup grips the initial stock, every later setup the part as cut; the jaws reach `viseGrip` up whatever they close on, by default 3 to 10 mm: from its `min`, raised toward its `max` until they stop just under the part where it would stand beside them, and never past half its height. `vacuumTable` (experimental) holds it down on a vacuum table: the first setup lays the initial stock on it, every later setup the part as cut. Nothing of it stands beside or above the part, so a setup reaches what it would in thin air but for a feature whose bottom lies within 0.254 mm of the table, such as a through hole or the outline with no stock left under the part, which is given no tool; the first setup reaches those with stock left under the part (`oversizeZBottom`, `gripStock`), and every setup over a spoilboard (`spoilboardHeight`). A setup with next to no flat face lying on the table cannot be held, and the plan takes a setup more rather than machine there. Held either way, the planner chooses the first setup among the directions the stock can be gripped in. Fixed stock is gripped only in the directions the part fits it squared up in; where it fits in none — or not in the direction a `setupPlan` or `planSpec` states its first setup in — the job fails, its `error` beginning `part_outside_initial_stock:` and naming each direction. With no first setup stated, a job whose initial stock the fixture can hold in none of those directions — round stock lying on a vacuum table, say — fails, its `error` beginning `unholdable_initial_stock:`; a stated first setup is planned all the same. A job the fixture holds in some such direction, but none of which has a first setup to plan, fails, its `error` beginning `invalid_argument: setup planning: no fixture on the initial stock holds a first setup`. A `setupPlan` or `planSpec` whose first setup cannot start fails as `refused_user_plan:` or `refused_plan_spec:`. Faces a jaw leaves out of reach are reported as the plan’s `issues`. Omit on **Calculate a plan’s toolpaths** to keep the plan’s.",
             "example": "syntheticVise"
           },
           "spoilboardHeight": {
@@ -4124,6 +4297,15 @@
             "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe height of the vacuum table’s spoilboard, in mm: a sacrificial sheet between the vacuum table and what lies on it, which a tool may cut into. The vacuum table lies this far below the initial stock in the first setup and below the part in every later one, so a feature running down to the part’s bottom — a through hole, the outline — is cut through into it, as plate bought to thickness needs; one thinner than the 0.254 mm fixture clearance gives such a feature no tool, as none does. On one thicker than that, the first setup separates the part from the initial stock: its roughs and its finish of the outline stop their axial stock to leave above the stock’s bottom, a skin that holds the part to the rest of the stock, and its last action, a second `FinishWall` of the outline, cuts through the skin into the spoilboard. With no axial stock to leave there is no skin, and that setup leaves the outline uncut, in its `unmachined`. Only with `workholding: vacuumTable`; anywhere else it is refused (`spoilboard_without_vacuum_table`). Omit for none (0), or on **Calculate a plan’s toolpaths** to keep the plan’s while its workholding stays a vacuum table.",
             "x-toolpath-experimental": true,
             "example": 6.35
+          },
+          "viseGrip": {
+            "$ref": "#/components/schemas/ViseGrip",
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow far the vise’s jaws reach up whatever they close on, stock or part, in mm: from `min`, raised toward `max` until they stop just under the part where it would stand beside them, and never past half the material’s height. Each over 0, and `min` no more than `max` (`invalid_vise_grip`). Only with `workholding: syntheticVise`; anywhere else it is refused (`vise_grip_without_vise`). Omit for the default, 3 to 10 mm. Not carried by a recalculation: state it on each request that wants it; a plan spec’s setups keep their own. A recalculation whose grip, so resolved, differs from the one the plan was planned with drops the plan’s `setupPlan` and `doneRegions`: one naming none drops them from a plan gripped other than at the default, and one naming the plan’s own grip keeps them.",
+            "x-toolpath-experimental": true,
+            "example": {
+              "min": 3,
+              "max": 25
+            }
           }
         },
         "additionalProperties": false
@@ -4480,7 +4662,7 @@
               "setups"
             ],
             "additionalProperties": false,
-            "description": "The plan’s own statement of itself, in the shape a request’s `setupPlan` takes: every setup in order, its direction, and the features planned from it. Sent back with the same `doneRegions`, tool crib, material and machine, under the same `kernelVersion`, it plans the same, so it is what a caller edits to restate the plan. Its tags belong to this plan’s `kernelVersion`. Null for a plan with no setup and for plans made before it was recorded."
+            "description": "The plan’s own statement of itself, in the shape a request’s `setupPlan` takes: every setup in order, its direction, and the features planned from it. Sent back with the same `doneRegions`, tool crib, material and machine, under the same `kernelVersion`, it plans the same on a machine that does not tilt its tool. On one that does (`machine.maxTiltDeg`, experimental), every setup and feature it states is kept, but the planner may add a setup where that plans better. It is what a caller edits to restate the plan. Its tags belong to this plan’s `kernelVersion`. Null for a plan with no setup, for a plan whose `planSpec.setups` make more than one group of settings, which a setup plan cannot state, and for plans made before it was recorded."
           },
           "planSpec": {
             "anyOf": [
@@ -4492,7 +4674,7 @@
               }
             ],
             "x-toolpath-experimental": true,
-            "description": "The plan’s own statement of itself by region index, in the shape a request’s `planSpec` takes: the spec it was planned from — a request’s `planSpec`, or its `setupPlan` and `doneRegions` — with every choice the plan made stated, every field written out and every feature’s type stated. Sent back with the same tool crib, material, machine, stock and workholding, it plans the same, so it is what a caller edits to restate the plan. Its regions are those of its `preparationId`. Null for plans made before Engine API 1.41.0, and for one whose completed spec is more than a request takes. **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading."
+            "description": "The plan’s own statement of itself by region index, in the shape a request’s `planSpec` takes: the spec it was planned from — a request’s `planSpec`, or its `setupPlan` and `doneRegions` — with every choice the plan made stated, every field written out and every feature’s type stated, and a feature’s `direction` where it is not its setup’s: one a machine that tilts its tool machines it from (experimental). Sent back with the same tool crib, material, machine, stock and workholding, it plans the same on a machine that does not tilt its tool. On one that does (`machine.maxTiltDeg`, experimental), every setup and feature it states is kept, each feature from the direction stated, but the planner may add a setup where that plans better. A setup Toolpath added that tilts further than the last stated setup, as an earlier setup of its planning job does, is restated with the `machine` it was planned on, so this spec sent back, or kept by a recalculation after, under another `machine` keeps that setup’s. It is what a caller edits to restate the plan. Its regions are those of its `preparationId`. Null for plans made before Engine API 1.41.0, and for one whose completed spec is more than a request takes. **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading."
           },
           "doneRegions": {
             "type": [
@@ -4530,7 +4712,7 @@
             "items": {
               "$ref": "#/components/schemas/TrimmedFeature"
             },
-            "description": "The features of the part as this plan reads it — after its skipped regions, its stated features and the planner trim it — that `GET /v1/parts/{id}` does not list, whether or not a setup names them. A part feature holding a region the plan skips — a done region, or one its stock body already leaves at size — a region of a feature the job’s `setupPlan` or `planSpec` states, or one its `planSpec` makes exclusive to a setup of another direction, is read as what is left of it, under a tag of its own, which the plan’s `setupPlan`, `featureTags` and `unmachined` may name; so is one the planner trims itself, a plan stating nothing included: where two setups would machine one region, one feature keeps it and the other is read without it. Each such feature is here, with the part feature it was cut from, and a `setupPlan` naming its tag can be sent back. Empty where nothing trimmed a feature; null for plans made before Engine API 1.47.0 whose statement named no region, and for plans made before Engine API 1.30.0. Also null where the Engine could not read them, when a tag the plan names may be listed nowhere."
+            "description": "The features of the part as this plan reads it — after its skipped regions, its stated features and the planner trim it — that are not among the part’s features as analyzed, whether or not a setup names them. A part feature holding a region the plan skips — a done region, or one its stock body already leaves at size — a region of a feature the job’s `setupPlan` or `planSpec` states, or one its `planSpec` makes exclusive to a setup of another direction, is read as what is left of it, under a tag of its own, which the plan’s `setupPlan`, `featureTags` and `unmachined` may name; so is one the planner trims itself, a plan stating nothing included: where two setups would machine one region, one feature keeps it and the other is read without it. Each such feature is here, with the part feature it was cut from, and a `setupPlan` naming its tag can be sent back. On a machine that tilts its tool (`machine.maxTiltDeg`, experimental), a feature of a direction the plan added for a setup to tilt to is here too, cut from no part feature (`fromFeatureTag` null), even where a part result made with a `maxTiltDeg` lists it under the same tag. Empty where nothing trimmed a feature; null for plans made before Engine API 1.47.0 whose statement named no region, and for plans made before Engine API 1.30.0. Also null where the Engine could not read them, when a tag the plan names may be listed nowhere."
           }
         },
         "required": [
@@ -5401,7 +5583,102 @@
                 "type": "null"
               }
             ],
-            "description": "The setup’s machining direction (tool axis), or null when none is exposed."
+            "description": "The direction the part is set up along, which the setup machines from with its tool straight (its tool axis on a machine that does not tilt its tool), or null when none is exposed. On a machine that tilts its tool (`machine.maxTiltDeg`, experimental), the setup also machines features of other directions within that tilt, with the tool tilted to each."
+          },
+          "statedSetup": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe stated setup this setup was planned from, by its index in the `planSpec.setups` of the request that made the plan (or the plan spec a recalculation kept). Absent on a setup Toolpath added, and where the plan did not record it (a plan made before Engine API 1.53.0, say).",
+            "x-toolpath-experimental": true
+          },
+          "machine": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "maxRpm": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "toolChangeSeconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "maxTiltDeg": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 180,
+                "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow far the machine tilts its tool away from the direction a setup is set up along, in degrees, 0 to 180: 3+2 machining, as a trunnion or a tilting head gives. Above 0, each setup also machines the part’s directions within this of its own, never the opposite one, with the tool held still at that tilt. Not on a vacuum table, where every setup machines along its own direction alone. What is planned for a tilting machine may change from one release to the next. Omit for 0: every setup machines along its own direction alone.",
+                "x-toolpath-experimental": true
+              }
+            },
+            "additionalProperties": false,
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe machine the setup was planned on, or null for none. Its stated setup’s, else the request’s that made the plan (on a recalculation stating none, the plan’s), else the default; a setup Toolpath added takes the last stated setup’s. Where the plan did not record how each setup was planned (a plan made before Engine API 1.53.0, say), the plan’s own.",
+            "x-toolpath-experimental": true
+          },
+          "toolCrib": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ImplicitToolLibrary"
+                },
+                {
+                  "$ref": "#/components/schemas/FusionToolLibrary"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "kind",
+                "mapping": {
+                  "implicit": "#/components/schemas/ImplicitToolLibrary",
+                  "fusion": "#/components/schemas/FusionToolLibrary"
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 16,
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe tool crib the setup’s tools came from. Its stated setup’s, else the request’s that made the plan (on a recalculation stating none, the plan’s), else the default; a setup Toolpath added takes the last stated setup’s. Where the plan did not record how each setup was planned (a plan made before Engine API 1.53.0, say), the plan’s own.",
+            "x-toolpath-experimental": true
+          },
+          "fallbackTools": {
+            "type": "boolean",
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nWhether the setup planned what its crib cannot with fallback tools: its stated setup’s, else the request’s that made the plan, else false — a recalculation does not keep the plan’s; a setup Toolpath added takes the last stated setup’s. Absent where the plan did not record it (a plan made before Engine API 1.53.0, say).",
+            "x-toolpath-experimental": true
+          },
+          "workholding": {
+            "type": "string",
+            "enum": [
+              "thinAir",
+              "syntheticVise",
+              "vacuumTable"
+            ],
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow the setup held the part. Its stated setup’s, else the request’s that made the plan (on a recalculation stating none, the plan’s), else the default; a setup Toolpath added takes the last stated setup’s. Where the plan did not record how each setup was planned (a plan made before Engine API 1.53.0, say), the plan’s own.",
+            "x-toolpath-experimental": true
+          },
+          "spoilboardHeight": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe height of the spoilboard under the setup’s vacuum table, in mm, 0 for none; null under any other workholding. Its stated setup’s, else the request’s that made the plan (on a recalculation stating none, the plan’s), else the default; a setup Toolpath added takes the last stated setup’s. Where the plan did not record how each setup was planned (a plan made before Engine API 1.53.0, say), the plan’s own.",
+            "x-toolpath-experimental": true
+          },
+          "viseGrip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViseGrip"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nHow far the setup’s vise’s jaws reached up what they closed on, in mm; null under any other workholding. Its stated setup’s, else the request’s that made the plan, else the default, 3 to 10 mm — a recalculation keeps its kept plan spec’s setups’ own, but not the request’s; a setup Toolpath added takes the last stated setup’s. The default in a vise where the plan did not record how each setup was planned (a plan made before Engine API 1.53.0, say).",
+            "x-toolpath-experimental": true
           },
           "actions": {
             "type": "array",
@@ -5416,13 +5693,27 @@
               "type": "string"
             },
             "description": "Feature tags (hex) this setup was meant to machine that its passes leave short: a feature no pass cuts, or one roughed but owed its finish, such as a hole drilled under size where no stocked drill lands in its tolerance. Empty when the setup machines everything assigned."
+          },
+          "pinchPoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanSetupPinchPoint"
+            },
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe pinch points of the features this setup leaves unmachined (`unmachined`), as the setup measured them, under its fixture: where each is at its tightest, in part coordinates, mm, with the clearance there. A feature can have several, or none. Empty when there are none, and for plans made before Engine API 1.53.0.",
+            "x-toolpath-experimental": true
           }
         },
         "required": [
           "idx",
           "direction",
+          "machine",
+          "toolCrib",
+          "workholding",
+          "spoilboardHeight",
+          "viseGrip",
           "actions",
-          "unmachined"
+          "unmachined",
+          "pinchPoints"
         ]
       },
       "PlanAction": {
@@ -5456,6 +5747,18 @@
               "CountersinkSpiral"
             ],
             "description": "What kind of pass this action is, as tp-kernel states it. Coarser than the pass’s concrete strategy, which the kernel keeps to itself: a whole-part rough reads `AdaptiveRough`, and a drill finish, a facing pass, an undercut and a chamfer all read `Finish`. Plans no longer report `Rough3d`, which reads `AdaptiveRough` instead; the value is removed in the next API major."
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vec3"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe direction the action’s tool is held along (its tool axis), in part coordinates. On a machine that does not tilt its tool, its setup’s `direction`. On one that does (`machine.maxTiltDeg`, experimental), it may differ from its setup’s: a direction within that tilt of it, which the setup tilts its tool to for this action, so a setup’s actions grouped by it are its tilts. Its setup’s `direction` on plans made before Engine API 1.53.0, which every action then was machined along; null only where that is.",
+            "x-toolpath-experimental": true
           },
           "toolName": {
             "type": "string",
@@ -5500,6 +5803,7 @@
           "actionId",
           "idx",
           "intent",
+          "direction",
           "toolName",
           "featureTags",
           "toolKey",
@@ -5532,12 +5836,36 @@
           "cuttingFeedRate"
         ]
       },
+      "PlanSetupPinchPoint": {
+        "type": "object",
+        "properties": {
+          "featureTag": {
+            "type": "string",
+            "description": "Kernel feature tag (hex) of the feature, one of the setup’s `unmachined` — join to a part feature’s `featureTag` (from `GET /v1/parts/{id}`) or to the plan’s `trimmedFeatures`."
+          },
+          "point": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "Where the feature is at its tightest, in part coordinates, mm: one of the places that set its clearance minimum, as its datasheet’s `pinchPoints` state them."
+          },
+          "diameter": {
+            "type": "number",
+            "description": "The clearance diameter there, in mm, to the tolerance it was measured at: at the tightest place, the feature’s minimum clearance diameter."
+          }
+        },
+        "required": [
+          "featureTag",
+          "point",
+          "diameter"
+        ],
+        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nA pinch point of a feature a setup leaves unmachined, measured under that setup’s fixture.",
+        "x-toolpath-experimental": true
+      },
       "TrimmedFeature": {
         "type": "object",
         "properties": {
           "featureTag": {
             "type": "string",
-            "description": "Kernel feature tag (hex) the plan reads this feature under. `GET /v1/parts/{id}` lists no feature under it."
+            "description": "Kernel feature tag (hex) the plan reads this feature under. `GET /v1/parts/{id}` lists no feature under it, but for a feature of a tilt direction, which a part result made with a `maxTiltDeg` (experimental) may list under the same tag."
           },
           "featureType": {
             "type": "string",
@@ -5545,7 +5873,7 @@
           },
           "machiningDirection": {
             "$ref": "#/components/schemas/Vec3",
-            "description": "Access direction from which the kernel extracted this feature, as on a part feature: that of the part feature it was cut from."
+            "description": "Access direction from which the kernel extracted this feature, as on a part feature: that of the part feature it was cut from, or, for a feature of a direction the plan added for a setup to tilt to (experimental), that direction."
           },
           "regionIdxs": {
             "type": "array",
@@ -5560,7 +5888,7 @@
               "string",
               "null"
             ],
-            "description": "The `featureTag` of the part feature it was cut from, which holds every one of its regions, and also the ones cut away from it. Null where no one part feature does."
+            "description": "The `featureTag` of the part feature it was cut from, which holds every one of its regions, and also the ones cut away from it. Null where no one part feature does, and for a feature of a direction the plan added for a setup to tilt to (experimental), which is cut from no part feature."
           }
         },
         "required": [
@@ -5570,7 +5898,7 @@
           "regionIdxs",
           "fromFeatureTag"
         ],
-        "description": "A feature of the part as a plan reads it that the part report does not list, whether or not a setup names it: what the plan’s skipped regions (done, or left at size by its stock body), the features its `setupPlan` or `planSpec` states, the regions its `planSpec` makes exclusive to a setup of another direction, or the planner itself — a region two setups would machine stays with one feature, and the other loses it — left of a part feature, which the kernel reads again on the rest of its regions under a tag of its own."
+        "description": "A feature of the part as a plan reads it that is not one of the part’s features as analyzed, whether or not a setup names it: what the plan’s skipped regions (done, or left at size by its stock body), the features its `setupPlan` or `planSpec` states, the regions its `planSpec` makes exclusive to a setup of another direction, or the planner itself — a region two setups would machine stays with one feature, and the other loses it — left of a part feature, which the kernel reads again on the rest of its regions under a tag of its own. On a machine that tilts its tool (`machine.maxTiltDeg`, experimental), also a feature of a direction the plan added for a setup to tilt to, cut from no part feature, which a part result made with a `maxTiltDeg` (experimental) may also list, under the same tag where the plan read it as that result did."
       },
       "ToolpathsResponse": {
         "type": "object",
@@ -5609,14 +5937,13 @@
             "format": "uri",
             "description": "15-minute URL for the exact initial stock mesh (GLB, part coordinates, mm), before the first action. Null when unavailable; fall back to the plan’s stock.resolved figure. A plain GLB, like `meshGlbUrl`: no glTF extension is needed to read it. It is stored gzipped and served with `Content-Encoding: gzip` whatever the request’s `Accept-Encoding`: browsers and `fetch` undo that on their own, but curl without `--compressed`, wget, Python’s `urllib`, and Java’s and .NET’s HTTP clients by default hand back the gzipped bytes, which must be gunzipped before the GLB is parsed."
           },
-          "camExportUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uri",
-            "x-toolpath-experimental": true,
-            "description": "15-minute URL for the CAM export: a zip another CAM system rebuilds this job from in its own operations. `job.json` states the tools, the features, the setups in machining order and each action as its intent, tool, heights, feeds and the strategy the plan decided, a refused action with its reason; beside it are the part and the faces each action machines as STEP (AP214, mm), each that STEP can be written for, and each calculated action’s toolpath as binary columns; `job.json` names the model files written. Its format may change in any release. Null for a plan calculated before 1.37.0, and where the export is unavailable — one of its toolpaths tilts the tool, which it cannot state. **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading."
+          "camExports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolpathCamExport"
+            },
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe plan’s CAM exports, in setup order: one per planning job, each covering the setups planned in it. Empty for a plan calculated before 1.37.0, and where no export is available; a planning job whose export is unavailable has no entry.",
+            "x-toolpath-experimental": true
           }
         },
         "required": [
@@ -5626,7 +5953,7 @@
           "kernelVersion",
           "setups",
           "initialStockUrl",
-          "camExportUrl"
+          "camExports"
         ]
       },
       "ToolpathSetup": {
@@ -5643,11 +5970,21 @@
               "$ref": "#/components/schemas/ToolpathAction"
             },
             "description": "Actions, in machining order."
+          },
+          "fixtureUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\n15-minute URL for what holds the part in this setup (GLB, part coordinates, mm): the fixture its features were measured under, one node per mesh, named by position (`fixture 1`, `fixture 2`, …) in no particular order. Null in thin air, on a vacuum table, which has no mesh, where the model is unavailable, and for plans calculated before Engine API 1.53.0. A plain GLB, like `meshGlbUrl`: no glTF extension is needed to read it. It is stored gzipped and served with `Content-Encoding: gzip` whatever the request’s `Accept-Encoding`: browsers and `fetch` undo that on their own, but curl without `--compressed`, wget, Python’s `urllib`, and Java’s and .NET’s HTTP clients by default hand back the gzipped bytes, which must be gunzipped before the GLB is parsed.",
+            "x-toolpath-experimental": true
           }
         },
         "required": [
           "idx",
-          "actions"
+          "actions",
+          "fixtureUrl"
         ]
       },
       "ToolpathAction": {
@@ -5681,6 +6018,18 @@
               "CountersinkSpiral"
             ],
             "description": "What kind of pass this action is, as tp-kernel states it. Coarser than the pass’s concrete strategy, which the kernel keeps to itself: a whole-part rough reads `AdaptiveRough`, and a drill finish, a facing pass, an undercut and a chamfer all read `Finish`. Plans no longer report `Rough3d`, which reads `AdaptiveRough` instead; the value is removed in the next API major."
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vec3"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe direction the action’s tool is held along (its tool axis), in part coordinates. On a machine that does not tilt its tool, its setup’s `direction`. On one that does (`machine.maxTiltDeg`, experimental), it may differ from its setup’s: a direction within that tilt of it, which the setup tilts its tool to for this action, so a setup’s actions grouped by it are its tilts. Its setup’s `direction` on plans made before Engine API 1.53.0, which every action then was machined along; null only where that is.",
+            "x-toolpath-experimental": true
           },
           "toolName": {
             "type": "string",
@@ -5757,6 +6106,7 @@
           "actionId",
           "idx",
           "intent",
+          "direction",
           "toolName",
           "featureTags",
           "machiningTime",
@@ -5768,6 +6118,30 @@
           "toolpathUrl",
           "stockAfterUrl"
         ]
+      },
+      "ToolpathCamExport": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "15-minute URL for the CAM export: a zip another CAM system rebuilds this planning job from in its own operations. `job.json` states the tools, the features, the setups in machining order and each action as its intent, tool, heights, feeds and the strategy the plan decided, a refused action with its reason; beside it are the part and the faces each action machines as STEP (AP214, mm), each that STEP can be written for, and each calculated action’s toolpath as binary columns; `job.json` names the model files written. Its format may change in any release. Each of the job’s setups is one export setup, and each action names its setup and its tool frame, the direction it is machined along, which on a machine that tilts its tool (`machine.maxTiltDeg`) need not be its setup’s. Unavailable where one of its toolpaths tilts the tool away from its own action’s direction, which it cannot state."
+          },
+          "setups": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The `idx` of each of the plan’s `setups` this export covers, in machining order: the setups of one planning job (`planSpec.setups` says where a new one starts)."
+          }
+        },
+        "required": [
+          "url",
+          "setups"
+        ],
+        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nOne CAM export of a plan’s toolpaths.",
+        "x-toolpath-experimental": true
       },
       "PipelineReadinessProblem": {
         "allOf": [
@@ -8502,7 +8876,7 @@
         "x-toolpath-product": "dfm",
         "x-toolpath-metered": true,
         "summary": "Analyze a part",
-        "description": "Queues machining analysis for an uploaded part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the result with **Get a part** (`GET /v1/parts/{id}`). A body may add `directions` to analyze the part from beyond those the directions analysis chose.",
+        "description": "Queues machining analysis for an uploaded part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the result with **Get a part** (`GET /v1/parts/{id}`). A body may add `directions` to analyze the part from beyond those the directions analysis chose, and set the `maxTiltDeg` (experimental) of a machine whose tilt directions’ features to list as well.",
         "parameters": [
           {
             "schema": {
@@ -8634,7 +9008,7 @@
             }
           },
           "503": {
-            "description": "Authentication is temporarily unavailable, or the analysis job could not be sent to the processing queue (`job_dispatch_failed`) and was not created. Any `directions` the request added are kept on the part. Retry the request; reusing its Idempotency-Key is safe, since directions the part already has are not added again.",
+            "description": "Authentication is temporarily unavailable, or the analysis job could not be sent to the processing queue (`job_dispatch_failed`) and was not created. Any `directions` the request added, and any `maxTiltDeg` it set, are kept on the part. Retry the request; reusing its Idempotency-Key is safe, since directions the part already has are not added again and setting the tilt it has changes nothing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9808,7 +10182,7 @@
         "x-toolpath-product": "dfm",
         "x-toolpath-metered": true,
         "summary": "Analyze part features",
-        "description": "Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`).",
+        "description": "Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s `tiltDirections` (experimental) gets none: it is left out of the job, its datasheet stays null, and a request naming only such features is refused (`no_datasheet_features`).",
         "parameters": [
           {
             "schema": {
@@ -9842,7 +10216,7 @@
             }
           },
           "400": {
-            "description": "The request is invalid.",
+            "description": "The request is invalid, or every feature it names is of a tilt direction, which has no datasheet (`no_datasheet_features`); nothing is metered.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10601,7 +10975,7 @@
             }
           },
           "409": {
-            "description": "The part source has not been uploaded, it changed after work began on the part (`part_source_changed`), a Fusion tool library in the crib was not uploaded (`tool_library_not_uploaded`) or was uploaded again after a job read it (`tool_library_source_changed`), or the Idempotency-Key was already used for a different operation.",
+            "description": "The part source has not been uploaded, it changed after work began on the part (`part_source_changed`), a Fusion tool library in the crib was not uploaded (`tool_library_not_uploaded`) or was uploaded again after a job read it (`tool_library_source_changed`), the Idempotency-Key was already used for a different operation, or the plan’s stated plan spec, which it would keep, can no longer be read (`saved_plan_spec_unreadable`): state a `planSpec`, null included, or a non-null `setupPlan` or `doneRegions`, to replace it.",
             "content": {
               "application/problem+json": {
                 "schema": {

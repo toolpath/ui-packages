@@ -9,6 +9,14 @@
  */
 
 import { mapValues } from '../runtime.js'
+import type { PlanSpecSetupsInnerFeaturesInnerDirection } from './PlanSpecSetupsInnerFeaturesInnerDirection.js'
+import {
+  PlanSpecSetupsInnerFeaturesInnerDirectionFromJSON,
+  PlanSpecSetupsInnerFeaturesInnerDirectionFromJSONTyped,
+  PlanSpecSetupsInnerFeaturesInnerDirectionToJSON,
+  PlanSpecSetupsInnerFeaturesInnerDirectionToJSONTyped,
+} from './PlanSpecSetupsInnerFeaturesInnerDirection.js'
+
 /**
  * A feature a setup must machine, named by its regions and, to restate one, its type.
  * @export
@@ -27,6 +35,12 @@ export interface PlanSpecSetupsInnerFeaturesInner {
    * @memberof PlanSpecSetupsInnerFeaturesInner
    */
   featureType?: PlanSpecSetupsInnerFeaturesInnerFeatureTypeEnum
+  /**
+   *
+   * @type {PlanSpecSetupsInnerFeaturesInnerDirection}
+   * @memberof PlanSpecSetupsInnerFeaturesInner
+   */
+  direction?: PlanSpecSetupsInnerFeaturesInnerDirection
 }
 
 /**
@@ -97,6 +111,10 @@ export function PlanSpecSetupsInnerFeaturesInnerFromJSONTyped(
   return {
     regions: json['regions'],
     featureType: json['featureType'] == null ? undefined : json['featureType'],
+    direction:
+      json['direction'] == null
+        ? undefined
+        : PlanSpecSetupsInnerFeaturesInnerDirectionFromJSON(json['direction']),
   }
 }
 
@@ -117,5 +135,6 @@ export function PlanSpecSetupsInnerFeaturesInnerToJSONTyped(
   return {
     regions: value['regions'],
     featureType: value['featureType'],
+    direction: PlanSpecSetupsInnerFeaturesInnerDirectionToJSON(value['direction']),
   }
 }

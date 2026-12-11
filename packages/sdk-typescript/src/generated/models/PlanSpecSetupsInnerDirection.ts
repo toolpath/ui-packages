@@ -10,7 +10,7 @@
 
 import { mapValues } from '../runtime.js'
 /**
- * The direction the setup machines from (its tool axis): one of the part’s `candidateDirections`, passed back exactly as served.
+ * The direction the part is set up along, which the setup machines from with its tool straight: one of the part’s `candidateDirections`, passed back exactly as served. On a machine that tilts its tool (`machine.maxTiltDeg`, experimental), the setup also machines directions within that tilt of it.
  * @export
  * @interface PlanSpecSetupsInnerDirection
  */

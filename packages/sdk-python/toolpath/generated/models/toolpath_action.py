@@ -11,6 +11,7 @@ from ..models.toolpath_action_intent import ToolpathActionIntent
 
 if TYPE_CHECKING:
     from ..models.feed_speed import FeedSpeed
+    from ..models.vec_3 import Vec3
 
 
 T = TypeVar("T", bound="ToolpathAction")
@@ -26,6 +27,15 @@ class ToolpathAction:
             concrete strategy, which the kernel keeps to itself: a whole-part rough reads `AdaptiveRough`, and a drill
             finish, a facing pass, an undercut and a chamfer all read `Finish`. Plans no longer report `Rough3d`, which
             reads `AdaptiveRough` instead; the value is removed in the next API major.
+        direction (None | Vec3): **Experimental.** Available now and still gaining functionality. It may change in
+            breaking ways in a minor API release; each such change is listed in the release notes, so check them before
+            upgrading.
+
+            The direction the action’s tool is held along (its tool axis), in part coordinates. On a machine that does not
+            tilt its tool, its setup’s `direction`. On one that does (`machine.maxTiltDeg`, experimental), it may differ
+            from its setup’s: a direction within that tilt of it, which the setup tilts its tool to for this action, so a
+            setup’s actions grouped by it are its tilts. Its setup’s `direction` on plans made before Engine API 1.53.0,
+            which every action then was machined along; null only where that is.
         tool_name (str): Name of the tool this action uses.
         feature_tags (list[str]): Feature tags (hex) this action is for — join to a part feature’s `featureTag` (from
             `GET /v1/parts/{id}`), or, for a feature the plan trimmed, to the plan’s `trimmedFeatures`. Whole-part roughing
@@ -68,6 +78,7 @@ class ToolpathAction:
     action_id: UUID
     idx: int
     intent: ToolpathActionIntent
+    direction: None | Vec3
     tool_name: str
     feature_tags: list[str]
     machining_time: float | None
@@ -82,12 +93,19 @@ class ToolpathAction:
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.feed_speed import FeedSpeed
+        from ..models.vec_3 import Vec3
 
         action_id = str(self.action_id)
 
         idx = self.idx
 
         intent = self.intent.value
+
+        direction: dict[str, Any] | None
+        if isinstance(self.direction, Vec3):
+            direction = self.direction.to_dict()
+        else:
+            direction = self.direction
 
         tool_name = self.tool_name
 
@@ -126,6 +144,7 @@ class ToolpathAction:
                 "actionId": action_id,
                 "idx": idx,
                 "intent": intent,
+                "direction": direction,
                 "toolName": tool_name,
                 "featureTags": feature_tags,
                 "machiningTime": machining_time,
@@ -144,6 +163,7 @@ class ToolpathAction:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.feed_speed import FeedSpeed
+        from ..models.vec_3 import Vec3
 
         d = dict(src_dict)
         action_id = UUID(d.pop("actionId"))
@@ -151,6 +171,21 @@ class ToolpathAction:
         idx = d.pop("idx")
 
         intent = ToolpathActionIntent(d.pop("intent"))
+
+        def _parse_direction(data: object) -> None | Vec3:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                direction_type_0 = Vec3.from_dict(data)
+
+                return direction_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(None | Vec3, data)
+
+        direction = _parse_direction(d.pop("direction"))
 
         tool_name = d.pop("toolName")
 
@@ -219,6 +254,7 @@ class ToolpathAction:
             action_id=action_id,
             idx=idx,
             intent=intent,
+            direction=direction,
             tool_name=tool_name,
             feature_tags=feature_tags,
             machining_time=machining_time,

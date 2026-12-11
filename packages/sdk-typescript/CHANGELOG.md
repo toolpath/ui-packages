@@ -1,5 +1,194 @@
 # @toolpath/api
 
+## 0.30.0
+
+### Minor Changes
+
+- 200072e: Regenerate the TypeScript SDK for Engine API 1.53.0.
+
+  ### Engine API 1.53.0
+
+  A plan spec's setups can each state their own settings: `machine`, `toolCrib`, `fallbackTools`,
+  `workholding`, `spoilboardHeight` and `viseGrip`, experimental. A plan's setups each serve the
+  settings they were planned with.
+
+  **Plan and toolpath requests** (`POST /v1/parts/{id}/plans`, `POST /v1/parts/{id}/toolpaths`,
+  `POST /v1/plans/{planId}/toolpaths`):
+
+  - Experimental: each of `planSpec.setups` may state `machine`, `toolCrib`, `fallbackTools`,
+    `workholding`, `spoilboardHeight` and `viseGrip`, in the same shape as the request's own. A
+    setting a setup leaves out is the request's, resolved as before: else, on **Calculate a plan's
+    toolpaths**, the plan's (`fallbackTools` is not kept from the plan), else the default. A setup's
+    `spoilboardHeight` applies only on a vacuum table; left out there, it is the request's where the
+    request is also held on a vacuum table, else none (0).
+  - Consecutive setups whose settings match form a group. Adjacent groups are planned together,
+    balancing work across them, each setup held and tilting as it states. A change of `toolCrib`,
+    `fallbackTools` or the machine's `maxRpm` starts a new planning job, planned in order over what
+    the setups before it leave, as does a direction stated again: setups whose machines differ only
+    in `name`, `toolChangeSeconds` or `maxTiltDeg` are different groups of one job. A plan spec
+    whose setups state none of these settings is planned as before.
+  - Planning jobs are planned in order, each in full before the next: an earlier job machines
+    everything it can reach, where setups planned in one job share the work between them. The same
+    setups can therefore machine different features when their tool crib, fallback tools or machine
+    change between them than when they do not.
+  - Setups Toolpath adds (`additionalDirections`) come after the last stated setup and take its
+    settings, but tilt as far as the furthest-tilting setup of their planning job: the machine they
+    are served with, and restated with in the completed `planSpec`, is the last stated setup's with
+    that `maxTiltDeg`. `skippedRegions` apply to the whole part.
+  - A stated setup with nothing to machine is left out of the plan, as it was in a plan of one group.
+  - The same direction may be stated in setups of different groups; within a group it is refused as
+    before. A region exclusive to setups of two planning jobs, or a stated feature holding a region
+    exclusive to a setup of another job, is refused as within one (`refused_plan_spec:`), naming
+    setups by their index in `planSpec.setups`.
+  - A planning job Toolpath could not plan, as one left nothing to machine by the jobs before it,
+    does not fail the job: its stated setups are in the plan with no actions.
+  - Refused (400): a setup stating `spoilboardHeight` while not held on a vacuum table
+    (`spoilboard_without_vacuum_table`, its `detail` naming the setup); cribs naming more than 16
+    distinct Fusion tool libraries in all, the request's and its setups' together
+    (`too_many_tool_libraries`); and setups planned as more than 16 planning jobs, each starting as
+    above (`too_many_setup_groups`).
+  - On **Calculate a plan's toolpaths**, a request that keeps the plan's `planSpec` keeps its setups'
+    settings as stated, and a refusal of those setups says they are the plan's kept `planSpec`. A
+    plan whose stated `planSpec` can no longer be read is refused (409
+    `saved_plan_spec_unreadable`) rather than recalculated without it, as it was: state a `planSpec`,
+    null included, or a non-null `setupPlan` or `doneRegions`, to replace it.
+
+  **Plans** (`GET /v1/plans/{planId}`):
+
+  - Experimental: each setup serves the `machine`, `toolCrib`, `fallbackTools`, `workholding`,
+    `spoilboardHeight` and `viseGrip` it was planned with, and `statedSetup`, the index in
+    `planSpec.setups` of the stated setup it came from, absent for a setup Toolpath added. Where the
+    plan did not record how its setups were planned (a plan made before this release, say), every
+    setup serves the plan's own settings, without `fallbackTools` or `statedSetup`.
+  - Experimental: a plan's completed `planSpec` states each setup's settings as its stated setup
+    stated them, and a setup Toolpath added those of the last stated setup, with the machine it was
+    planned on where it tilts further, so sent back with the same request it plans the same.
+  - Such an added setup states the last stated setup's `machine`, resolved, with the tilt it was
+    planned at, since only a machine states a tilt: that `planSpec` sent back, or kept by a
+    recalculation after, under another request `machine` keeps that setup's, where stated setups
+    that state none take the request's.
+  - A plan whose setups make more than one group serves `setupPlan` null, as such a plan did: a
+    setup plan cannot state each setup's settings, and its `planSpec` restates the plan.
+
+  **Toolpaths** (`GET /v1/plans/{planId}/toolpaths`):
+
+  - **Breaking change to experimental surface**: `camExportUrl` is removed. A plan's toolpaths
+    serve `camExports` instead: every plan has its CAM exports, one per planning job, each an entry
+    (new component `ToolpathCamExport`) with its `url`, as `camExportUrl` was, and `setups`, the
+    `idx` of each setup it covers, in setup order. A plan of one planning job has one entry covering
+    every setup; a plan of several, one per job whose export is available. Empty where there is none
+    (a plan calculated before 1.37.0, or an export that is unavailable). A plan calculated before
+    this release serves its one export, where it has one, covering every setup.
+
+  **3+2 machining** (experimental; the same plan and toolpath requests, and `GET /v1/plans/{planId}`):
+
+  - Experimental: `machine.maxTiltDeg`, from 0 to 180, is how far the machine tilts its tool away from
+    the direction a setup is set up along: 3+2 machining, as a trunnion or a tilting head gives. Above
+    0, each setup also machines the part's directions within that tilt of its own, never the opposite
+    one, with the tool held still at that tilt. Left out, it is 0, and the job is planned as before.
+    It is taken wherever a machine is, the request's and each stated setup's, served back wherever the
+    machine is, and kept by a recalculation with the rest of the machine. Setups whose machines differ
+    only in their tilt are different groups, planned together, each stated setup tilting no further
+    than its own machine; a tilt of 0 is the same as none. What is planned for a tilting machine may
+    change from one release to the next.
+  - Tilt does not apply on a vacuum table: a setup held on one machines along its own direction
+    alone, whatever its machine's `maxTiltDeg`.
+  - Experimental: a feature of `planSpec.setups[].features` may state the `direction` it is machined
+    from. Left out, it is the setup's own, as before. On a machine that tilts its tool, it may be any
+    direction within that tilt of the setup's, and the setup machines the feature with its tool
+    tilted to it; one the setup does not reach fails the job (`refused_plan_spec:`), as does one that
+    is none of the part's and cannot be added to it.
+  - Experimental: a plan's completed `planSpec` states a feature's `direction` where it is not its
+    setup's. Sent back with the same request, it plans the same on a machine that does not tilt its
+    tool. On one that does, every setup and feature it states is kept, each feature from the direction
+    stated, but the planner may add a setup where that plans better.
+  - Experimental: on a machine that tilts its tool, a plan's `trimmedFeatures` also lists each
+    feature of a direction the plan added for a setup to tilt to, cut from no part feature
+    (`fromFeatureTag` null), so an action's `featureTags` can be looked up there. A part result
+    made with a `maxTiltDeg` (below) may list the same feature under the same tag.
+  - Experimental: each action of a plan and of its toolpaths (`GET /v1/plans/{planId}`,
+    `GET /v1/plans/{planId}/toolpaths`) serves `direction`, the direction its tool is held along:
+    its setup's, or on a machine that tilts its tool one within that tilt of it, so a setup's actions
+    grouped by it are its tilts. An action of a plan made before this release serves its setup's.
+  - A refusal of a stated feature its setup does not machine from its direction
+    (`refused_plan_spec:`) names the setup's direction, beyond the `maxTiltDeg` of the machine the
+    setup runs on or on a vacuum table.
+
+  **Features of tilt directions** (experimental; `PATCH /v1/parts/{id}`, `GET /v1/parts/{id}`):
+
+  - Experimental: **Analyze a part** takes `maxTiltDeg`, from 0 to 180, how far a machine the part
+    may be machined on tilts its tool. The analysis then also lists the features of the directions
+    such a machine would tilt to from the part's `candidateDirections`, so a `planSpec` can state
+    one with its `direction`, in a setup within that tilt of it. The part keeps the tilt as it keeps
+    added `directions`: every later analysis reads them too until a request sets another, 0 setting
+    none; a request that leaves it out keeps the part's. An Idempotency-Key replayed with another
+    tilt, or with none where one was sent, is refused (409 `idempotency_key_reused`).
+  - Experimental: a part result serves `maxTiltDeg`, the tilt it was read for (null for none), and
+    `tiltDirections`, the directions such a machine would tilt to, in the order Toolpath chose them, a
+    direction with only a profile included, and empty where `maxTiltDeg` is null. A setup is never
+    along a tilt direction. A part result read for a tilt may hold no tilt features: the part has no
+    direction such a machine would tilt to, or reading them failed, which leaves the analysis
+    standing. The latest part result is still the newest of those with the most added directions;
+    among those, one read for the part's tilt as it stands is served first, so a part result of
+    another tilt shows only until one of the part's tilt lands.
+  - Tilt directions' profiles are left out: a profile is never machined tilted. Their other
+    features have no datasheet yet: **Analyze part features** leaves them out of its job, and refuses
+    a request naming only such features (400 `no_datasheet_features`), unmetered. A `setupPlan`
+    cannot name one by its `featureTag`: state it in a `planSpec`, by its regions with its
+    `direction`.
+  - The list is not trimmed for any particular setup: a feature over a region a setup would stand
+    the part on is still listed, and stated in a plan it is planned as stated. A plan on a machine of
+    another tilt, or held in a vise, may read those directions otherwise, under other
+    `featureTag`s, which its `trimmedFeatures` list.
+  - The analysis is metered as one, as without a tilt, and tilt directions are not added directions:
+    they do not count toward a part's 12. Plans are unchanged by it.
+
+  **A vise's grip** (experimental; the same plan and toolpath requests, and `GET /v1/plans/{planId}`):
+
+  - Experimental: `viseGrip: { min, max }`, in mm, is how far a synthetic vise's jaws reach up
+    whatever they close on: from `min`, raised toward `max` until they stop just under the part
+    where it would stand beside them, and never past half the material's height. It is taken beside
+    `workholding` on the request and on each of `planSpec.setups`, as a sixth setting of a setup.
+    Left out, a setup takes the request's where both are held in a vise, else the default, 3 to
+    10 mm, the range every vise has gripped with until now. Setups whose grips differ are different
+    groups, planned together; a grip equal to the default is the same as none.
+  - Not carried by a recalculation, like `fallbackTools`: **Calculate a plan's toolpaths** takes the
+    request's grip, else the default. A kept `planSpec` keeps its setups' own. A recalculation
+    whose grip, so resolved, differs from the one the plan was planned with drops the plan's
+    `setupPlan` and `doneRegions`: one naming none drops them from a plan gripped other than at the
+    default, and one naming the plan's own grip keeps them.
+  - Refused (400): a grip stated where there is no vise, on the request or on a setup
+    (`vise_grip_without_vise`, its `detail` naming the setup), and one whose `min` is more than its
+    `max` (`invalid_vise_grip`). A `min` or `max` that is not a number over 0 is refused as any
+    other invalid field (`invalid_request`).
+  - Experimental: each setup of a plan serves the `viseGrip` it was planned with, null out of a
+    vise; a plan whose setups' settings were not recorded serves the default in a vise. A plan's
+    completed `planSpec` states a setup's `viseGrip` only where its stated setup stated one. The
+    202 answer of the plan and toolpath requests serves the request's `viseGrip`, null out of a
+    vise.
+
+  **Fixtures and pinch points** (experimental; `GET /v1/plans/{planId}`,
+  `GET /v1/plans/{planId}/toolpaths`):
+
+  - Experimental: each setup of a plan serves `pinchPoints`, the pinch points of the features it
+    leaves unmachined (`unmachined`), as the setup measured them under its fixture: each a
+    `featureTag`, the `point` in part coordinates, mm, and the clearance `diameter` there, mm (new
+    component `PlanSetupPinchPoint`). A feature can have several, or none. Empty where there are
+    none, and for plans made before this release.
+  - Experimental: each setup of a plan's toolpaths serves `fixtureUrl`, a 15-minute URL for a GLB of
+    what holds the part in that setup, in part coordinates, mm: the fixture its features were
+    measured under, its own, one node per mesh named by position (`fixture 1`, `fixture 2`, …)
+    in no particular order. Stored gzipped and served with `Content-Encoding: gzip`, like the stock
+    meshes. Null in thin air, on a vacuum table, where the model is unavailable, and for plans
+    calculated before this release.
+
+  **Operations**:
+
+  - Run the migrations, then deploy workers, then the API. The migrations only add columns.
+  - API pods older than 1.53.0 cannot read a machine that states `maxTiltDeg` or a plan spec whose
+    features state `direction`, so a recalculation served by one would replan such a plan without
+    them: deploy workers and the API fully before tilt is used.
+
 ## 0.29.0
 
 ### Minor Changes

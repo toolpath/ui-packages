@@ -16,6 +16,8 @@ import {
   FeedSpeedToJSON,
   FeedSpeedToJSONTyped,
 } from './FeedSpeed.js'
+import type { Vec3 } from './Vec3.js'
+import { Vec3FromJSON, Vec3FromJSONTyped, Vec3ToJSON, Vec3ToJSONTyped } from './Vec3.js'
 
 /**
  *
@@ -41,6 +43,14 @@ export interface PlanAction {
    * @memberof PlanAction
    */
   intent: PlanActionIntentEnum
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * The direction the action’s tool is held along (its tool axis), in part coordinates. On a machine that does not tilt its tool, its setup’s `direction`. On one that does (`machine.maxTiltDeg`, experimental), it may differ from its setup’s: a direction within that tilt of it, which the setup tilts its tool to for this action, so a setup’s actions grouped by it are its tilts. Its setup’s `direction` on plans made before Engine API 1.53.0, which every action then was machined along; null only where that is.
+   * @type {Vec3}
+   * @memberof PlanAction
+   */
+  direction: Vec3 | null
   /**
    * Name of the tool this action uses.
    * @type {string}
@@ -102,6 +112,7 @@ export function instanceOfPlanAction(value: object): value is PlanAction {
   if (!('actionId' in value) || value['actionId'] === undefined) return false
   if (!('idx' in value) || value['idx'] === undefined) return false
   if (!('intent' in value) || value['intent'] === undefined) return false
+  if (!('direction' in value) || value['direction'] === undefined) return false
   if (!('toolName' in value) || value['toolName'] === undefined) return false
   if (!('featureTags' in value) || value['featureTags'] === undefined) return false
   if (!('toolKey' in value) || value['toolKey'] === undefined) return false
@@ -122,6 +133,7 @@ export function PlanActionFromJSONTyped(json: any, ignoreDiscriminator: boolean)
     actionId: json['actionId'],
     idx: json['idx'],
     intent: json['intent'],
+    direction: Vec3FromJSON(json['direction']),
     toolName: json['toolName'],
     featureTags: json['featureTags'],
     toolKey: json['toolKey'],
@@ -146,6 +158,7 @@ export function PlanActionToJSONTyped(
     actionId: value['actionId'],
     idx: value['idx'],
     intent: value['intent'],
+    direction: Vec3ToJSON(value['direction']),
     toolName: value['toolName'],
     featureTags: value['featureTags'],
     toolKey: value['toolKey'],

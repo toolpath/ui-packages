@@ -37,6 +37,13 @@ import {
   PartJobRequestMachineToJSON,
   PartJobRequestMachineToJSONTyped,
 } from './PartJobRequestMachine.js'
+import type { ViseGrip } from './ViseGrip.js'
+import {
+  ViseGripFromJSON,
+  ViseGripFromJSONTyped,
+  ViseGripToJSON,
+  ViseGripToJSONTyped,
+} from './ViseGrip.js'
 import type { QueuePartJobResponseToolCribInner } from './QueuePartJobResponseToolCribInner.js'
 import {
   QueuePartJobResponseToolCribInnerFromJSON,
@@ -89,7 +96,7 @@ export interface PartJobRequest {
    */
   doneRegions?: PartJobRequestDoneRegions | null
   /**
-   * The plan to make, stated by region index, in place of `setupPlan` and `doneRegions`, which are refused beside it (400). Its indices are into the `regions` of the response its `preparationId` was read from — the part, or a plan’s `planSpec` — and a job that prepares the part otherwise fails, its `error` beginning `stale_regions:`: analyze the part again and read its regions afresh. A part feature holding a region the spec names — a skipped one, one exclusive to a setup of another direction, or one of a stated feature — is planned as what is left of it, under a tag of its own that the plan’s `trimmedFeatures` describes. A statement the kernel cannot honor fails the job, whose `error` begins `refused_plan_spec:` and gives one clause per refused statement, each beginning with where it is: `setup 1:`, `setup 1: feature 0`, `additional direction 0:` or `the plan spec:`. A plan read serves the plan’s completed spec as `planSpec`, which can be edited and sent back. Omit or null for none; on **Calculate a plan’s toolpaths**, omit to keep the plan’s, whatever else the request changes, and null to clear it — a request stating a `planSpec` drops the plan’s `setupPlan` and `doneRegions`, and one stating either of those drops its `planSpec`. **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   * The plan to make, stated by region index, in place of `setupPlan` and `doneRegions`, which are refused beside it (400). Its indices are into the `regions` of the response its `preparationId` was read from — the part, or a plan’s `planSpec` — and a job that prepares the part otherwise fails, its `error` beginning `stale_regions:`: analyze the part again and read its regions afresh. A part feature holding a region the spec names — a skipped one, one exclusive to a setup of another direction, or one of a stated feature — is planned as what is left of it, under a tag of its own that the plan’s `trimmedFeatures` describes. A statement the kernel cannot honor fails the job, whose `error` begins `refused_plan_spec:` and gives one clause per refused statement, each beginning with where it is: `setup 1:`, `setup 1: feature 0`, `additional direction 0:` or `the plan spec:`. A plan read serves the plan’s completed spec as `planSpec`, which can be edited and sent back. A stated setup may state its own `machine`, `toolCrib`, `fallbackTools`, `workholding`, `spoilboardHeight` and `viseGrip` (experimental), refused (400) where one states a spoilboard off a vacuum table (`spoilboard_without_vacuum_table`), a vise’s grip out of a vise (`vise_grip_without_vise`) or with its `min` over its `max` (`invalid_vise_grip`), where the request’s and the setups’ cribs name more than 16 Fusion tool libraries in all (`too_many_tool_libraries`), and where the setups are planned as more than 16 planning jobs, each setup setting saying what starts one (`too_many_setup_groups`). Omit or null for none; on **Calculate a plan’s toolpaths**, omit to keep the plan’s, whatever else the request changes, its setups’ settings included, and null to clear it — a request stating a `planSpec` drops the plan’s `setupPlan` and `doneRegions`, and one stating either of those drops its `planSpec`. A plan whose spec can no longer be read is not recalculated without it (409 `saved_plan_spec_unreadable`): state a `planSpec`, null included, or a non-null `setupPlan` or `doneRegions`, to replace it. **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
    * @type {PlanSpec}
    * @memberof PartJobRequest
    */
@@ -107,7 +114,7 @@ export interface PartJobRequest {
    */
   fallbackTools?: boolean
   /**
-   * How the part is held. `thinAir`, the default, holds it by nothing: the optimistic answer, since a fixture only ever takes reach away. `syntheticVise` holds it in a vise, its jaws along each setup’s y, so a jaw blocks the reach it would; the jaws are the same width in every setup, wide enough to span the part however the setup turns it. The first setup grips the initial stock, every later setup the part as cut; the jaws reach 3 to 10 mm up whatever they close on: from 3 mm, raised until they stop just under the part where it would stand beside them, and never past half its height. `vacuumTable` (experimental) holds it down on a vacuum table: the first setup lays the initial stock on it, every later setup the part as cut. Nothing of it stands beside or above the part, so a setup reaches what it would in thin air but for a feature whose bottom lies within 0.254 mm of the table, such as a through hole or the outline with no stock left under the part, which is given no tool; the first setup reaches those with stock left under the part (`oversizeZBottom`, `gripStock`), and every setup over a spoilboard (`spoilboardHeight`). A setup with next to no flat face lying on the table cannot be held, and the plan takes a setup more rather than machine there. Held either way, the planner chooses the first setup among the directions the stock can be gripped in. Fixed stock is gripped only in the directions the part fits it squared up in; where it fits in none — or not in the direction a `setupPlan` or `planSpec` states its first setup in — the job fails, its `error` beginning `part_outside_initial_stock:` and naming each direction. With no first setup stated, a job whose initial stock the fixture can hold in none of those directions — round stock lying on a vacuum table, say — fails, its `error` beginning `unholdable_initial_stock:`; a stated first setup is planned all the same. A job the fixture holds in some such direction, but none of which has a first setup to plan, fails, its `error` beginning `invalid_argument: setup planning: no fixture on the initial stock holds a first setup`. A `setupPlan` or `planSpec` whose first setup cannot start fails as `refused_user_plan:` or `refused_plan_spec:`. Faces a jaw leaves out of reach are reported as the plan’s `issues`. Omit on **Calculate a plan’s toolpaths** to keep the plan’s.
+   * How the part is held. `thinAir`, the default, holds it by nothing: the optimistic answer, since a fixture only ever takes reach away. `syntheticVise` holds it in a vise, its jaws along each setup’s y, so a jaw blocks the reach it would; the jaws are the same width in every setup, wide enough to span the part however the setup turns it. The first setup grips the initial stock, every later setup the part as cut; the jaws reach `viseGrip` up whatever they close on, by default 3 to 10 mm: from its `min`, raised toward its `max` until they stop just under the part where it would stand beside them, and never past half its height. `vacuumTable` (experimental) holds it down on a vacuum table: the first setup lays the initial stock on it, every later setup the part as cut. Nothing of it stands beside or above the part, so a setup reaches what it would in thin air but for a feature whose bottom lies within 0.254 mm of the table, such as a through hole or the outline with no stock left under the part, which is given no tool; the first setup reaches those with stock left under the part (`oversizeZBottom`, `gripStock`), and every setup over a spoilboard (`spoilboardHeight`). A setup with next to no flat face lying on the table cannot be held, and the plan takes a setup more rather than machine there. Held either way, the planner chooses the first setup among the directions the stock can be gripped in. Fixed stock is gripped only in the directions the part fits it squared up in; where it fits in none — or not in the direction a `setupPlan` or `planSpec` states its first setup in — the job fails, its `error` beginning `part_outside_initial_stock:` and naming each direction. With no first setup stated, a job whose initial stock the fixture can hold in none of those directions — round stock lying on a vacuum table, say — fails, its `error` beginning `unholdable_initial_stock:`; a stated first setup is planned all the same. A job the fixture holds in some such direction, but none of which has a first setup to plan, fails, its `error` beginning `invalid_argument: setup planning: no fixture on the initial stock holds a first setup`. A `setupPlan` or `planSpec` whose first setup cannot start fails as `refused_user_plan:` or `refused_plan_spec:`. Faces a jaw leaves out of reach are reported as the plan’s `issues`. Omit on **Calculate a plan’s toolpaths** to keep the plan’s.
    * @type {PartJobRequestWorkholdingEnum}
    * @memberof PartJobRequest
    */
@@ -120,6 +127,14 @@ export interface PartJobRequest {
    * @memberof PartJobRequest
    */
   spoilboardHeight?: number
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * How far the vise’s jaws reach up whatever they close on, stock or part, in mm: from `min`, raised toward `max` until they stop just under the part where it would stand beside them, and never past half the material’s height. Each over 0, and `min` no more than `max` (`invalid_vise_grip`). Only with `workholding: syntheticVise`; anywhere else it is refused (`vise_grip_without_vise`). Omit for the default, 3 to 10 mm. Not carried by a recalculation: state it on each request that wants it; a plan spec’s setups keep their own. A recalculation whose grip, so resolved, differs from the one the plan was planned with drops the plan’s `setupPlan` and `doneRegions`: one naming none drops them from a plan gripped other than at the default, and one naming the plan’s own grip keeps them.
+   * @type {ViseGrip}
+   * @memberof PartJobRequest
+   */
+  viseGrip?: ViseGrip
 }
 
 /**
@@ -191,6 +206,7 @@ export function PartJobRequestFromJSONTyped(
     fallbackTools: json['fallbackTools'] == null ? undefined : json['fallbackTools'],
     workholding: json['workholding'] == null ? undefined : json['workholding'],
     spoilboardHeight: json['spoilboardHeight'] == null ? undefined : json['spoilboardHeight'],
+    viseGrip: json['viseGrip'] == null ? undefined : ViseGripFromJSON(json['viseGrip']),
   }
 }
 
@@ -220,5 +236,6 @@ export function PartJobRequestToJSONTyped(
     fallbackTools: value['fallbackTools'],
     workholding: value['workholding'],
     spoilboardHeight: value['spoilboardHeight'],
+    viseGrip: ViseGripToJSON(value['viseGrip']),
   }
 }

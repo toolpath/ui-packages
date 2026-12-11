@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from ..models.queue_part_job_response_machine_type_0 import QueuePartJobResponseMachineType0
     from ..models.queue_part_job_response_setup_plan_type_0 import QueuePartJobResponseSetupPlanType0
     from ..models.queue_part_job_response_stock import QueuePartJobResponseStock
+    from ..models.vise_grip import ViseGrip
 
 
 T = TypeVar("T", bound="QueuePartJobResponse")
@@ -38,7 +39,7 @@ class QueuePartJobResponse:
         tool_crib (list[FusionToolLibrary | ImplicitToolLibrary]): The tool crib the job was planned with — the
             request’s, or the default when it named none — as validated.
         machine (None | QueuePartJobResponseMachineType0): The machine the job was recorded against — the request’s, or
-            null when it named none — and whose `maxRpm` its tools are held under.
+            null when it named none — and whose `maxRpm` its tools are held under, and `maxTiltDeg` its setups tilt within.
         setup_plan (None | QueuePartJobResponseSetupPlanType0): The setup plan the job extends — the request’s, or null
             for the kernel’s own plan.
         done_regions (None | QueuePartJobResponseDoneRegionsType0): The regions the job treats as done — the request’s,
@@ -55,6 +56,12 @@ class QueuePartJobResponse:
             upgrading.
 
             The height of the vacuum table’s spoilboard, in mm, 0 for none; null under any other workholding.
+        vise_grip (None | ViseGrip): **Experimental.** Available now and still gaining functionality. It may change in
+            breaking ways in a minor API release; each such change is listed in the release notes, so check them before
+            upgrading.
+
+            How far the vise’s jaws reach, in mm — the request’s, or the default when it named none; null under any other
+            workholding.
         status (QueuePartJobResponseStatus): Initial state of the accepted processing job.
     """
 
@@ -71,6 +78,7 @@ class QueuePartJobResponse:
     fallback_tools: bool
     workholding: QueuePartJobResponseWorkholding
     spoilboard_height: float | None
+    vise_grip: None | ViseGrip
     status: QueuePartJobResponseStatus
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -80,6 +88,7 @@ class QueuePartJobResponse:
         from ..models.queue_part_job_response_done_regions_type_0 import QueuePartJobResponseDoneRegionsType0
         from ..models.queue_part_job_response_machine_type_0 import QueuePartJobResponseMachineType0
         from ..models.queue_part_job_response_setup_plan_type_0 import QueuePartJobResponseSetupPlanType0
+        from ..models.vise_grip import ViseGrip
 
         job_id = str(self.job_id)
 
@@ -132,6 +141,12 @@ class QueuePartJobResponse:
         spoilboard_height: float | None
         spoilboard_height = self.spoilboard_height
 
+        vise_grip: dict[str, Any] | None
+        if isinstance(self.vise_grip, ViseGrip):
+            vise_grip = self.vise_grip.to_dict()
+        else:
+            vise_grip = self.vise_grip
+
         status = self.status.value
 
         field_dict: dict[str, Any] = {}
@@ -151,6 +166,7 @@ class QueuePartJobResponse:
                 "fallbackTools": fallback_tools,
                 "workholding": workholding,
                 "spoilboardHeight": spoilboard_height,
+                "viseGrip": vise_grip,
                 "status": status,
             }
         )
@@ -166,6 +182,7 @@ class QueuePartJobResponse:
         from ..models.queue_part_job_response_machine_type_0 import QueuePartJobResponseMachineType0
         from ..models.queue_part_job_response_setup_plan_type_0 import QueuePartJobResponseSetupPlanType0
         from ..models.queue_part_job_response_stock import QueuePartJobResponseStock
+        from ..models.vise_grip import ViseGrip
 
         d = dict(src_dict)
         job_id = UUID(d.pop("jobId"))
@@ -272,6 +289,21 @@ class QueuePartJobResponse:
 
         spoilboard_height = _parse_spoilboard_height(d.pop("spoilboardHeight"))
 
+        def _parse_vise_grip(data: object) -> None | ViseGrip:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                vise_grip_type_0 = ViseGrip.from_dict(data)
+
+                return vise_grip_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(None | ViseGrip, data)
+
+        vise_grip = _parse_vise_grip(d.pop("viseGrip"))
+
         status = QueuePartJobResponseStatus(d.pop("status"))
 
         queue_part_job_response = cls(
@@ -288,6 +320,7 @@ class QueuePartJobResponse:
             fallback_tools=fallback_tools,
             workholding=workholding,
             spoilboard_height=spoilboard_height,
+            vise_grip=vise_grip,
             status=status,
         )
 

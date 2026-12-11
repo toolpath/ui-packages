@@ -9,6 +9,20 @@
  */
 
 import { mapValues } from '../runtime.js'
+import type { ViseGrip } from './ViseGrip.js'
+import {
+  ViseGripFromJSON,
+  ViseGripFromJSONTyped,
+  ViseGripToJSON,
+  ViseGripToJSONTyped,
+} from './ViseGrip.js'
+import type { QueuePartJobResponseToolCribInner } from './QueuePartJobResponseToolCribInner.js'
+import {
+  QueuePartJobResponseToolCribInnerFromJSON,
+  QueuePartJobResponseToolCribInnerFromJSONTyped,
+  QueuePartJobResponseToolCribInnerToJSON,
+  QueuePartJobResponseToolCribInnerToJSONTyped,
+} from './QueuePartJobResponseToolCribInner.js'
 import type { PlanSpecSetupsInnerFeaturesInner } from './PlanSpecSetupsInnerFeaturesInner.js'
 import {
   PlanSpecSetupsInnerFeaturesInnerFromJSON,
@@ -23,9 +37,16 @@ import {
   PlanSpecSetupsInnerDirectionToJSON,
   PlanSpecSetupsInnerDirectionToJSONTyped,
 } from './PlanSpecSetupsInnerDirection.js'
+import type { PlanSpecSetupsInnerMachine } from './PlanSpecSetupsInnerMachine.js'
+import {
+  PlanSpecSetupsInnerMachineFromJSON,
+  PlanSpecSetupsInnerMachineFromJSONTyped,
+  PlanSpecSetupsInnerMachineToJSON,
+  PlanSpecSetupsInnerMachineToJSONTyped,
+} from './PlanSpecSetupsInnerMachine.js'
 
 /**
- * A setup the plan starts with: its direction, and what it must and may machine.
+ *
  * @export
  * @interface PlanSpecSetupsInner
  */
@@ -37,7 +58,7 @@ export interface PlanSpecSetupsInner {
    */
   direction: PlanSpecSetupsInnerDirection
   /**
-   * Regions no other setup may machine. That is all they say: they do not make this setup machine them, and one no feature of the setup’s direction holds is refused, since the setup cannot reach it. A region the plan skips — in `skippedRegions`, or left at size by the job’s stock body — is the exception: it stays skipped, and naming it here changes nothing. A feature of another direction holding one is planned as what is left of it. Omit for none.
+   * Regions no other setup may machine. That is all they say: they do not make this setup machine them, and one no feature of the setup’s direction, or of one it tilts its tool to, holds is refused, since the setup cannot reach it. A region the plan skips — in `skippedRegions`, or left at size by the job’s stock body — is the exception: it stays skipped, and naming it here changes nothing. A feature of another direction holding one is planned as what is left of it. Omit for none.
    * @type {Array<number>}
    * @memberof PlanSpecSetupsInner
    */
@@ -48,7 +69,64 @@ export interface PlanSpecSetupsInner {
    * @memberof PlanSpecSetupsInner
    */
   features?: Array<PlanSpecSetupsInnerFeaturesInner>
+  /**
+   *
+   * @type {PlanSpecSetupsInnerMachine}
+   * @memberof PlanSpecSetupsInner
+   */
+  machine?: PlanSpecSetupsInnerMachine
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * The tool crib this setup’s tools come from, as the request’s `toolCrib`. The request’s cribs name at most 16 Fusion libraries in all. Omit to take the request’s, else the plan’s on a recalculation, else the default. Consecutive setups whose settings all match form a group. Adjacent groups are planned together, balancing work across their setups, unless a change of tool crib, fallback tools or the machine’s `maxRpm`, or a direction stated again, starts a new planning job, planned in order over what the setups before it leave. Setups Toolpath adds take the last stated setup’s settings, but tilt as far as any setup of their planning job does. A stated setup with nothing to machine is left out of the plan.
+   * @type {Array<QueuePartJobResponseToolCribInner>}
+   * @memberof PlanSpecSetupsInner
+   */
+  toolCrib?: Array<QueuePartJobResponseToolCribInner>
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * Whether this setup plans what its crib cannot with fallback tools, as the request’s `fallbackTools`. Omit to take the request’s, else false: a recalculation does not keep the plan’s. Consecutive setups whose settings all match form a group. Adjacent groups are planned together, balancing work across their setups, unless a change of tool crib, fallback tools or the machine’s `maxRpm`, or a direction stated again, starts a new planning job, planned in order over what the setups before it leave. Setups Toolpath adds take the last stated setup’s settings, but tilt as far as any setup of their planning job does. A stated setup with nothing to machine is left out of the plan.
+   * @type {boolean}
+   * @memberof PlanSpecSetupsInner
+   */
+  fallbackTools?: boolean
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * How this setup holds the part, as the request’s `workholding`. Omit to take the request’s, else the plan’s on a recalculation, else the default. Consecutive setups whose settings all match form a group. Adjacent groups are planned together, balancing work across their setups, unless a change of tool crib, fallback tools or the machine’s `maxRpm`, or a direction stated again, starts a new planning job, planned in order over what the setups before it leave. Setups Toolpath adds take the last stated setup’s settings, but tilt as far as any setup of their planning job does. A stated setup with nothing to machine is left out of the plan.
+   * @type {PlanSpecSetupsInnerWorkholdingEnum}
+   * @memberof PlanSpecSetupsInner
+   */
+  workholding?: PlanSpecSetupsInnerWorkholdingEnum
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * The height of this setup’s vacuum table’s spoilboard, in mm. Only with a setup held on a `vacuumTable`; otherwise refused (`spoilboard_without_vacuum_table`). Omit to take the request’s where the request is held on one too, else none (0).
+   * @type {number}
+   * @memberof PlanSpecSetupsInner
+   */
+  spoilboardHeight?: number
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * How far this setup’s vise’s jaws reach up what they close on, in mm, as the request’s `viseGrip`. Only with a setup held in a `syntheticVise`; otherwise refused (`vise_grip_without_vise`). Omit to take the request’s where the request is held in one too, else the default, 3 to 10 mm. A grip equal to the default groups as one left out.
+   * @type {ViseGrip}
+   * @memberof PlanSpecSetupsInner
+   */
+  viseGrip?: ViseGrip
 }
+
+/**
+ * @export
+ */
+export const PlanSpecSetupsInnerWorkholdingEnum = {
+  ThinAir: 'thinAir',
+  SyntheticVise: 'syntheticVise',
+  VacuumTable: 'vacuumTable',
+} as const
+export type PlanSpecSetupsInnerWorkholdingEnum =
+  (typeof PlanSpecSetupsInnerWorkholdingEnum)[keyof typeof PlanSpecSetupsInnerWorkholdingEnum]
 
 /**
  * Check if a given object implements the PlanSpecSetupsInner interface.
@@ -76,6 +154,16 @@ export function PlanSpecSetupsInnerFromJSONTyped(
       json['features'] == null
         ? undefined
         : (json['features'] as Array<any>).map(PlanSpecSetupsInnerFeaturesInnerFromJSON),
+    machine:
+      json['machine'] == null ? undefined : PlanSpecSetupsInnerMachineFromJSON(json['machine']),
+    toolCrib:
+      json['toolCrib'] == null
+        ? undefined
+        : (json['toolCrib'] as Array<any>).map(QueuePartJobResponseToolCribInnerFromJSON),
+    fallbackTools: json['fallbackTools'] == null ? undefined : json['fallbackTools'],
+    workholding: json['workholding'] == null ? undefined : json['workholding'],
+    spoilboardHeight: json['spoilboardHeight'] == null ? undefined : json['spoilboardHeight'],
+    viseGrip: json['viseGrip'] == null ? undefined : ViseGripFromJSON(json['viseGrip']),
   }
 }
 
@@ -98,5 +186,14 @@ export function PlanSpecSetupsInnerToJSONTyped(
       value['features'] == null
         ? undefined
         : (value['features'] as Array<any>).map(PlanSpecSetupsInnerFeaturesInnerToJSON),
+    machine: PlanSpecSetupsInnerMachineToJSON(value['machine']),
+    toolCrib:
+      value['toolCrib'] == null
+        ? undefined
+        : (value['toolCrib'] as Array<any>).map(QueuePartJobResponseToolCribInnerToJSON),
+    fallbackTools: value['fallbackTools'],
+    workholding: value['workholding'],
+    spoilboardHeight: value['spoilboardHeight'],
+    viseGrip: ViseGripToJSON(value['viseGrip']),
   }
 }

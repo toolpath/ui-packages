@@ -8,6 +8,7 @@ from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
 if TYPE_CHECKING:
+    from ..models.toolpath_cam_export import ToolpathCamExport
     from ..models.toolpath_setup import ToolpathSetup
 
 
@@ -29,15 +30,13 @@ class ToolpathsResponse:
             gzip` whatever the request’s `Accept-Encoding`: browsers and `fetch` undo that on their own, but curl without
             `--compressed`, wget, Python’s `urllib`, and Java’s and .NET’s HTTP clients by default hand back the gzipped
             bytes, which must be gunzipped before the GLB is parsed.
-        cam_export_url (None | str): 15-minute URL for the CAM export: a zip another CAM system rebuilds this job from
-            in its own operations. `job.json` states the tools, the features, the setups in machining order and each action
-            as its intent, tool, heights, feeds and the strategy the plan decided, a refused action with its reason; beside
-            it are the part and the faces each action machines as STEP (AP214, mm), each that STEP can be written for, and
-            each calculated action’s toolpath as binary columns; `job.json` names the model files written. Its format may
-            change in any release. Null for a plan calculated before 1.37.0, and where the export is unavailable — one of
-            its toolpaths tilts the tool, which it cannot state. **Experimental.** Available now and still gaining
-            functionality. It may change in breaking ways in a minor API release; each such change is listed in the release
-            notes, so check them before upgrading.
+        cam_exports (list[ToolpathCamExport]): **Experimental.** Available now and still gaining functionality. It may
+            change in breaking ways in a minor API release; each such change is listed in the release notes, so check them
+            before upgrading.
+
+            The plan’s CAM exports, in setup order: one per planning job, each covering the setups planned in it. Empty for
+            a plan calculated before 1.37.0, and where no export is available; a planning job whose export is unavailable
+            has no entry.
     """
 
     part_id: UUID
@@ -46,7 +45,7 @@ class ToolpathsResponse:
     kernel_version: str
     setups: list[ToolpathSetup]
     initial_stock_url: None | str
-    cam_export_url: None | str
+    cam_exports: list[ToolpathCamExport]
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -66,8 +65,10 @@ class ToolpathsResponse:
         initial_stock_url: None | str
         initial_stock_url = self.initial_stock_url
 
-        cam_export_url: None | str
-        cam_export_url = self.cam_export_url
+        cam_exports = []
+        for cam_exports_item_data in self.cam_exports:
+            cam_exports_item = cam_exports_item_data.to_dict()
+            cam_exports.append(cam_exports_item)
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -79,7 +80,7 @@ class ToolpathsResponse:
                 "kernelVersion": kernel_version,
                 "setups": setups,
                 "initialStockUrl": initial_stock_url,
-                "camExportUrl": cam_export_url,
+                "camExports": cam_exports,
             }
         )
 
@@ -87,6 +88,7 @@ class ToolpathsResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.toolpath_cam_export import ToolpathCamExport
         from ..models.toolpath_setup import ToolpathSetup
 
         d = dict(src_dict)
@@ -112,12 +114,12 @@ class ToolpathsResponse:
 
         initial_stock_url = _parse_initial_stock_url(d.pop("initialStockUrl"))
 
-        def _parse_cam_export_url(data: object) -> None | str:
-            if data is None:
-                return data
-            return cast(None | str, data)
+        cam_exports = []
+        _cam_exports = d.pop("camExports")
+        for cam_exports_item_data in _cam_exports:
+            cam_exports_item = ToolpathCamExport.from_dict(cam_exports_item_data)
 
-        cam_export_url = _parse_cam_export_url(d.pop("camExportUrl"))
+            cam_exports.append(cam_exports_item)
 
         toolpaths_response = cls(
             part_id=part_id,
@@ -126,7 +128,7 @@ class ToolpathsResponse:
             kernel_version=kernel_version,
             setups=setups,
             initial_stock_url=initial_stock_url,
-            cam_export_url=cam_export_url,
+            cam_exports=cam_exports,
         )
 
         toolpaths_response.additional_properties = d

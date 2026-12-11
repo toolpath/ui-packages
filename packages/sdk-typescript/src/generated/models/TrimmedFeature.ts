@@ -13,13 +13,13 @@ import type { Vec3 } from './Vec3.js'
 import { Vec3FromJSON, Vec3FromJSONTyped, Vec3ToJSON, Vec3ToJSONTyped } from './Vec3.js'
 
 /**
- * A feature of the part as a plan reads it that the part report does not list, whether or not a setup names it: what the plan’s skipped regions (done, or left at size by its stock body), the features its `setupPlan` or `planSpec` states, the regions its `planSpec` makes exclusive to a setup of another direction, or the planner itself — a region two setups would machine stays with one feature, and the other loses it — left of a part feature, which the kernel reads again on the rest of its regions under a tag of its own.
+ * A feature of the part as a plan reads it that is not one of the part’s features as analyzed, whether or not a setup names it: what the plan’s skipped regions (done, or left at size by its stock body), the features its `setupPlan` or `planSpec` states, the regions its `planSpec` makes exclusive to a setup of another direction, or the planner itself — a region two setups would machine stays with one feature, and the other loses it — left of a part feature, which the kernel reads again on the rest of its regions under a tag of its own. On a machine that tilts its tool (`machine.maxTiltDeg`, experimental), also a feature of a direction the plan added for a setup to tilt to, cut from no part feature, which a part result made with a `maxTiltDeg` (experimental) may also list, under the same tag where the plan read it as that result did.
  * @export
  * @interface TrimmedFeature
  */
 export interface TrimmedFeature {
   /**
-   * Kernel feature tag (hex) the plan reads this feature under. `GET /v1/parts/{id}` lists no feature under it.
+   * Kernel feature tag (hex) the plan reads this feature under. `GET /v1/parts/{id}` lists no feature under it, but for a feature of a tilt direction, which a part result made with a `maxTiltDeg` (experimental) may list under the same tag.
    * @type {string}
    * @memberof TrimmedFeature
    */
@@ -31,7 +31,7 @@ export interface TrimmedFeature {
    */
   featureType: string
   /**
-   * Access direction from which the kernel extracted this feature, as on a part feature: that of the part feature it was cut from.
+   * Access direction from which the kernel extracted this feature, as on a part feature: that of the part feature it was cut from, or, for a feature of a direction the plan added for a setup to tilt to (experimental), that direction.
    * @type {Vec3}
    * @memberof TrimmedFeature
    */
@@ -43,7 +43,7 @@ export interface TrimmedFeature {
    */
   regionIdxs: Array<number>
   /**
-   * The `featureTag` of the part feature it was cut from, which holds every one of its regions, and also the ones cut away from it. Null where no one part feature does.
+   * The `featureTag` of the part feature it was cut from, which holds every one of its regions, and also the ones cut away from it. Null where no one part feature does, and for a feature of a direction the plan added for a setup to tilt to (experimental), which is cut from no part feature.
    * @type {string}
    * @memberof TrimmedFeature
    */

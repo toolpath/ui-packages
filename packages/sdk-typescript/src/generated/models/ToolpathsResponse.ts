@@ -16,6 +16,13 @@ import {
   ToolpathSetupToJSON,
   ToolpathSetupToJSONTyped,
 } from './ToolpathSetup.js'
+import type { ToolpathCamExport } from './ToolpathCamExport.js'
+import {
+  ToolpathCamExportFromJSON,
+  ToolpathCamExportFromJSONTyped,
+  ToolpathCamExportToJSON,
+  ToolpathCamExportToJSONTyped,
+} from './ToolpathCamExport.js'
 
 /**
  *
@@ -60,11 +67,13 @@ export interface ToolpathsResponse {
    */
   initialStockUrl: string | null
   /**
-   * 15-minute URL for the CAM export: a zip another CAM system rebuilds this job from in its own operations. `job.json` states the tools, the features, the setups in machining order and each action as its intent, tool, heights, feeds and the strategy the plan decided, a refused action with its reason; beside it are the part and the faces each action machines as STEP (AP214, mm), each that STEP can be written for, and each calculated action’s toolpath as binary columns; `job.json` names the model files written. Its format may change in any release. Null for a plan calculated before 1.37.0, and where the export is unavailable — one of its toolpaths tilts the tool, which it cannot state. **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
-   * @type {string}
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * The plan’s CAM exports, in setup order: one per planning job, each covering the setups planned in it. Empty for a plan calculated before 1.37.0, and where no export is available; a planning job whose export is unavailable has no entry.
+   * @type {Array<ToolpathCamExport>}
    * @memberof ToolpathsResponse
    */
-  camExportUrl: string | null
+  camExports: Array<ToolpathCamExport>
 }
 
 /**
@@ -77,7 +86,7 @@ export function instanceOfToolpathsResponse(value: object): value is ToolpathsRe
   if (!('kernelVersion' in value) || value['kernelVersion'] === undefined) return false
   if (!('setups' in value) || value['setups'] === undefined) return false
   if (!('initialStockUrl' in value) || value['initialStockUrl'] === undefined) return false
-  if (!('camExportUrl' in value) || value['camExportUrl'] === undefined) return false
+  if (!('camExports' in value) || value['camExports'] === undefined) return false
   return true
 }
 
@@ -99,7 +108,7 @@ export function ToolpathsResponseFromJSONTyped(
     kernelVersion: json['kernelVersion'],
     setups: (json['setups'] as Array<any>).map(ToolpathSetupFromJSON),
     initialStockUrl: json['initialStockUrl'],
-    camExportUrl: json['camExportUrl'],
+    camExports: (json['camExports'] as Array<any>).map(ToolpathCamExportFromJSON),
   }
 }
 
@@ -122,6 +131,6 @@ export function ToolpathsResponseToJSONTyped(
     kernelVersion: value['kernelVersion'],
     setups: (value['setups'] as Array<any>).map(ToolpathSetupToJSON),
     initialStockUrl: value['initialStockUrl'],
-    camExportUrl: value['camExportUrl'],
+    camExports: (value['camExports'] as Array<any>).map(ToolpathCamExportToJSON),
   }
 }

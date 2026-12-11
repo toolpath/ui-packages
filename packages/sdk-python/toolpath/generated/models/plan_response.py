@@ -76,32 +76,43 @@ class PlanResponse:
         setups (list[PlanSetup]): Setups, in machining order.
         setup_plan (None | PlanResponseSetupPlanType0): The plan’s own statement of itself, in the shape a request’s
             `setupPlan` takes: every setup in order, its direction, and the features planned from it. Sent back with the
-            same `doneRegions`, tool crib, material and machine, under the same `kernelVersion`, it plans the same, so it is
-            what a caller edits to restate the plan. Its tags belong to this plan’s `kernelVersion`. Null for a plan with no
-            setup and for plans made before it was recorded.
+            same `doneRegions`, tool crib, material and machine, under the same `kernelVersion`, it plans the same on a
+            machine that does not tilt its tool. On one that does (`machine.maxTiltDeg`, experimental), every setup and
+            feature it states is kept, but the planner may add a setup where that plans better. It is what a caller edits to
+            restate the plan. Its tags belong to this plan’s `kernelVersion`. Null for a plan with no setup, for a plan
+            whose `planSpec.setups` make more than one group of settings, which a setup plan cannot state, and for plans
+            made before it was recorded.
         plan_spec (None | PlanSpec): The plan’s own statement of itself by region index, in the shape a request’s
             `planSpec` takes: the spec it was planned from — a request’s `planSpec`, or its `setupPlan` and `doneRegions` —
-            with every choice the plan made stated, every field written out and every feature’s type stated. Sent back with
-            the same tool crib, material, machine, stock and workholding, it plans the same, so it is what a caller edits to
-            restate the plan. Its regions are those of its `preparationId`. Null for plans made before Engine API 1.41.0,
-            and for one whose completed spec is more than a request takes. **Experimental.** Available now and still gaining
-            functionality. It may change in breaking ways in a minor API release; each such change is listed in the release
-            notes, so check them before upgrading.
+            with every choice the plan made stated, every field written out and every feature’s type stated, and a feature’s
+            `direction` where it is not its setup’s: one a machine that tilts its tool machines it from (experimental). Sent
+            back with the same tool crib, material, machine, stock and workholding, it plans the same on a machine that does
+            not tilt its tool. On one that does (`machine.maxTiltDeg`, experimental), every setup and feature it states is
+            kept, each feature from the direction stated, but the planner may add a setup where that plans better. A setup
+            Toolpath added that tilts further than the last stated setup, as an earlier setup of its planning job does, is
+            restated with the `machine` it was planned on, so this spec sent back, or kept by a recalculation after, under
+            another `machine` keeps that setup’s. It is what a caller edits to restate the plan. Its regions are those of
+            its `preparationId`. Null for plans made before Engine API 1.41.0, and for one whose completed spec is more than
+            a request takes. **Experimental.** Available now and still gaining functionality. It may change in breaking ways
+            in a minor API release; each such change is listed in the release notes, so check them before upgrading.
         done_regions (None | PlanResponseDoneRegionsType0): The regions this plan was told are already at their final
             surface, and the kernel version they were read under — or null for none. They are left out of `issues`, of
             machining times and of toolpaths: a plan whose `issues` are empty machines everything it owes *except* these,
             which the caller vouched for.
         trimmed_features (list[TrimmedFeature] | None): The features of the part as this plan reads it — after its
-            skipped regions, its stated features and the planner trim it — that `GET /v1/parts/{id}` does not list, whether
-            or not a setup names them. A part feature holding a region the plan skips — a done region, or one its stock body
-            already leaves at size — a region of a feature the job’s `setupPlan` or `planSpec` states, or one its `planSpec`
-            makes exclusive to a setup of another direction, is read as what is left of it, under a tag of its own, which
-            the plan’s `setupPlan`, `featureTags` and `unmachined` may name; so is one the planner trims itself, a plan
-            stating nothing included: where two setups would machine one region, one feature keeps it and the other is read
-            without it. Each such feature is here, with the part feature it was cut from, and a `setupPlan` naming its tag
-            can be sent back. Empty where nothing trimmed a feature; null for plans made before Engine API 1.47.0 whose
-            statement named no region, and for plans made before Engine API 1.30.0. Also null where the Engine could not
-            read them, when a tag the plan names may be listed nowhere.
+            skipped regions, its stated features and the planner trim it — that are not among the part’s features as
+            analyzed, whether or not a setup names them. A part feature holding a region the plan skips — a done region, or
+            one its stock body already leaves at size — a region of a feature the job’s `setupPlan` or `planSpec` states, or
+            one its `planSpec` makes exclusive to a setup of another direction, is read as what is left of it, under a tag
+            of its own, which the plan’s `setupPlan`, `featureTags` and `unmachined` may name; so is one the planner trims
+            itself, a plan stating nothing included: where two setups would machine one region, one feature keeps it and the
+            other is read without it. Each such feature is here, with the part feature it was cut from, and a `setupPlan`
+            naming its tag can be sent back. On a machine that tilts its tool (`machine.maxTiltDeg`, experimental), a
+            feature of a direction the plan added for a setup to tilt to is here too, cut from no part feature
+            (`fromFeatureTag` null), even where a part result made with a `maxTiltDeg` lists it under the same tag. Empty
+            where nothing trimmed a feature; null for plans made before Engine API 1.47.0 whose statement named no region,
+            and for plans made before Engine API 1.30.0. Also null where the Engine could not read them, when a tag the plan
+            names may be listed nowhere.
     """
 
     part_id: UUID

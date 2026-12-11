@@ -9,6 +9,20 @@
  */
 
 import { mapValues } from '../runtime.js'
+import type { PlanSetupPinchPoint } from './PlanSetupPinchPoint.js'
+import {
+  PlanSetupPinchPointFromJSON,
+  PlanSetupPinchPointFromJSONTyped,
+  PlanSetupPinchPointToJSON,
+  PlanSetupPinchPointToJSONTyped,
+} from './PlanSetupPinchPoint.js'
+import type { ViseGrip } from './ViseGrip.js'
+import {
+  ViseGripFromJSON,
+  ViseGripFromJSONTyped,
+  ViseGripToJSON,
+  ViseGripToJSONTyped,
+} from './ViseGrip.js'
 import type { Vec3 } from './Vec3.js'
 import { Vec3FromJSON, Vec3FromJSONTyped, Vec3ToJSON, Vec3ToJSONTyped } from './Vec3.js'
 import type { PlanAction } from './PlanAction.js'
@@ -18,6 +32,20 @@ import {
   PlanActionToJSON,
   PlanActionToJSONTyped,
 } from './PlanAction.js'
+import type { PlanSetupMachine } from './PlanSetupMachine.js'
+import {
+  PlanSetupMachineFromJSON,
+  PlanSetupMachineFromJSONTyped,
+  PlanSetupMachineToJSON,
+  PlanSetupMachineToJSONTyped,
+} from './PlanSetupMachine.js'
+import type { QueuePartJobResponseToolCribInner } from './QueuePartJobResponseToolCribInner.js'
+import {
+  QueuePartJobResponseToolCribInnerFromJSON,
+  QueuePartJobResponseToolCribInnerFromJSONTyped,
+  QueuePartJobResponseToolCribInnerToJSON,
+  QueuePartJobResponseToolCribInnerToJSONTyped,
+} from './QueuePartJobResponseToolCribInner.js'
 
 /**
  *
@@ -32,11 +60,65 @@ export interface PlanSetup {
    */
   idx: number
   /**
-   * The setup’s machining direction (tool axis), or null when none is exposed.
+   * The direction the part is set up along, which the setup machines from with its tool straight (its tool axis on a machine that does not tilt its tool), or null when none is exposed. On a machine that tilts its tool (`machine.maxTiltDeg`, experimental), the setup also machines features of other directions within that tilt, with the tool tilted to each.
    * @type {Vec3}
    * @memberof PlanSetup
    */
   direction: Vec3 | null
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * The stated setup this setup was planned from, by its index in the `planSpec.setups` of the request that made the plan (or the plan spec a recalculation kept). Absent on a setup Toolpath added, and where the plan did not record it (a plan made before Engine API 1.53.0, say).
+   * @type {number}
+   * @memberof PlanSetup
+   */
+  statedSetup?: number
+  /**
+   *
+   * @type {PlanSetupMachine}
+   * @memberof PlanSetup
+   */
+  machine: PlanSetupMachine | null
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * The tool crib the setup’s tools came from. Its stated setup’s, else the request’s that made the plan (on a recalculation stating none, the plan’s), else the default; a setup Toolpath added takes the last stated setup’s. Where the plan did not record how each setup was planned (a plan made before Engine API 1.53.0, say), the plan’s own.
+   * @type {Array<QueuePartJobResponseToolCribInner>}
+   * @memberof PlanSetup
+   */
+  toolCrib: Array<QueuePartJobResponseToolCribInner>
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * Whether the setup planned what its crib cannot with fallback tools: its stated setup’s, else the request’s that made the plan, else false — a recalculation does not keep the plan’s; a setup Toolpath added takes the last stated setup’s. Absent where the plan did not record it (a plan made before Engine API 1.53.0, say).
+   * @type {boolean}
+   * @memberof PlanSetup
+   */
+  fallbackTools?: boolean
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * How the setup held the part. Its stated setup’s, else the request’s that made the plan (on a recalculation stating none, the plan’s), else the default; a setup Toolpath added takes the last stated setup’s. Where the plan did not record how each setup was planned (a plan made before Engine API 1.53.0, say), the plan’s own.
+   * @type {PlanSetupWorkholdingEnum}
+   * @memberof PlanSetup
+   */
+  workholding: PlanSetupWorkholdingEnum
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * The height of the spoilboard under the setup’s vacuum table, in mm, 0 for none; null under any other workholding. Its stated setup’s, else the request’s that made the plan (on a recalculation stating none, the plan’s), else the default; a setup Toolpath added takes the last stated setup’s. Where the plan did not record how each setup was planned (a plan made before Engine API 1.53.0, say), the plan’s own.
+   * @type {number}
+   * @memberof PlanSetup
+   */
+  spoilboardHeight: number | null
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * How far the setup’s vise’s jaws reached up what they closed on, in mm; null under any other workholding. Its stated setup’s, else the request’s that made the plan, else the default, 3 to 10 mm — a recalculation keeps its kept plan spec’s setups’ own, but not the request’s; a setup Toolpath added takes the last stated setup’s. The default in a vise where the plan did not record how each setup was planned (a plan made before Engine API 1.53.0, say).
+   * @type {ViseGrip}
+   * @memberof PlanSetup
+   */
+  viseGrip: ViseGrip | null
   /**
    * Action-specs, in machining order.
    * @type {Array<PlanAction>}
@@ -49,7 +131,26 @@ export interface PlanSetup {
    * @memberof PlanSetup
    */
   unmachined: Array<string>
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * The pinch points of the features this setup leaves unmachined (`unmachined`), as the setup measured them, under its fixture: where each is at its tightest, in part coordinates, mm, with the clearance there. A feature can have several, or none. Empty when there are none, and for plans made before Engine API 1.53.0.
+   * @type {Array<PlanSetupPinchPoint>}
+   * @memberof PlanSetup
+   */
+  pinchPoints: Array<PlanSetupPinchPoint>
 }
+
+/**
+ * @export
+ */
+export const PlanSetupWorkholdingEnum = {
+  ThinAir: 'thinAir',
+  SyntheticVise: 'syntheticVise',
+  VacuumTable: 'vacuumTable',
+} as const
+export type PlanSetupWorkholdingEnum =
+  (typeof PlanSetupWorkholdingEnum)[keyof typeof PlanSetupWorkholdingEnum]
 
 /**
  * Check if a given object implements the PlanSetup interface.
@@ -57,8 +158,14 @@ export interface PlanSetup {
 export function instanceOfPlanSetup(value: object): value is PlanSetup {
   if (!('idx' in value) || value['idx'] === undefined) return false
   if (!('direction' in value) || value['direction'] === undefined) return false
+  if (!('machine' in value) || value['machine'] === undefined) return false
+  if (!('toolCrib' in value) || value['toolCrib'] === undefined) return false
+  if (!('workholding' in value) || value['workholding'] === undefined) return false
+  if (!('spoilboardHeight' in value) || value['spoilboardHeight'] === undefined) return false
+  if (!('viseGrip' in value) || value['viseGrip'] === undefined) return false
   if (!('actions' in value) || value['actions'] === undefined) return false
   if (!('unmachined' in value) || value['unmachined'] === undefined) return false
+  if (!('pinchPoints' in value) || value['pinchPoints'] === undefined) return false
   return true
 }
 
@@ -73,8 +180,16 @@ export function PlanSetupFromJSONTyped(json: any, ignoreDiscriminator: boolean):
   return {
     idx: json['idx'],
     direction: Vec3FromJSON(json['direction']),
+    statedSetup: json['statedSetup'] == null ? undefined : json['statedSetup'],
+    machine: PlanSetupMachineFromJSON(json['machine']),
+    toolCrib: (json['toolCrib'] as Array<any>).map(QueuePartJobResponseToolCribInnerFromJSON),
+    fallbackTools: json['fallbackTools'] == null ? undefined : json['fallbackTools'],
+    workholding: json['workholding'],
+    spoilboardHeight: json['spoilboardHeight'],
+    viseGrip: ViseGripFromJSON(json['viseGrip']),
     actions: (json['actions'] as Array<any>).map(PlanActionFromJSON),
     unmachined: json['unmachined'],
+    pinchPoints: (json['pinchPoints'] as Array<any>).map(PlanSetupPinchPointFromJSON),
   }
 }
 
@@ -93,7 +208,15 @@ export function PlanSetupToJSONTyped(
   return {
     idx: value['idx'],
     direction: Vec3ToJSON(value['direction']),
+    statedSetup: value['statedSetup'],
+    machine: PlanSetupMachineToJSON(value['machine']),
+    toolCrib: (value['toolCrib'] as Array<any>).map(QueuePartJobResponseToolCribInnerToJSON),
+    fallbackTools: value['fallbackTools'],
+    workholding: value['workholding'],
+    spoilboardHeight: value['spoilboardHeight'],
+    viseGrip: ViseGripToJSON(value['viseGrip']),
     actions: (value['actions'] as Array<any>).map(PlanActionToJSON),
     unmachined: value['unmachined'],
+    pinchPoints: (value['pinchPoints'] as Array<any>).map(PlanSetupPinchPointToJSON),
   }
 }

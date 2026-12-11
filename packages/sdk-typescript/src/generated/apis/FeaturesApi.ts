@@ -166,7 +166,7 @@ export class FeaturesApi extends runtime.BaseAPI {
   }
 
   /**
-   * Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`).
+   * Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s `tiltDirections` (experimental) gets none: it is left out of the job, its datasheet stays null, and a request naming only such features is refused (`no_datasheet_features`).
    * Analyze part features
    */
   async updatePartFeaturesRaw(
@@ -182,7 +182,7 @@ export class FeaturesApi extends runtime.BaseAPI {
   }
 
   /**
-   * Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`).
+   * Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s `tiltDirections` (experimental) gets none: it is left out of the job, its datasheet stays null, and a request naming only such features is refused (`no_datasheet_features`).
    * Analyze part features
    */
   async updatePartFeatures(

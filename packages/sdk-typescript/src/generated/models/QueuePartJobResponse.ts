@@ -9,6 +9,13 @@
  */
 
 import { mapValues } from '../runtime.js'
+import type { ViseGrip } from './ViseGrip.js'
+import {
+  ViseGripFromJSON,
+  ViseGripFromJSONTyped,
+  ViseGripToJSON,
+  ViseGripToJSONTyped,
+} from './ViseGrip.js'
 import type { QueuePartJobResponseSetupPlan } from './QueuePartJobResponseSetupPlan.js'
 import {
   QueuePartJobResponseSetupPlanFromJSON,
@@ -139,6 +146,14 @@ export interface QueuePartJobResponse {
    */
   spoilboardHeight: number | null
   /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * How far the vise’s jaws reach, in mm — the request’s, or the default when it named none; null under any other workholding.
+   * @type {ViseGrip}
+   * @memberof QueuePartJobResponse
+   */
+  viseGrip: ViseGrip | null
+  /**
    * Initial state of the accepted processing job.
    * @type {QueuePartJobResponseStatusEnum}
    * @memberof QueuePartJobResponse
@@ -194,6 +209,7 @@ export function instanceOfQueuePartJobResponse(value: object): value is QueuePar
   if (!('fallbackTools' in value) || value['fallbackTools'] === undefined) return false
   if (!('workholding' in value) || value['workholding'] === undefined) return false
   if (!('spoilboardHeight' in value) || value['spoilboardHeight'] === undefined) return false
+  if (!('viseGrip' in value) || value['viseGrip'] === undefined) return false
   if (!('status' in value) || value['status'] === undefined) return false
   if (value['status'] !== 'queued') return false
 
@@ -225,6 +241,7 @@ export function QueuePartJobResponseFromJSONTyped(
     fallbackTools: json['fallbackTools'],
     workholding: json['workholding'],
     spoilboardHeight: json['spoilboardHeight'],
+    viseGrip: ViseGripFromJSON(json['viseGrip']),
     status: json['status'],
   }
 }
@@ -255,6 +272,7 @@ export function QueuePartJobResponseToJSONTyped(
     fallbackTools: value['fallbackTools'],
     workholding: value['workholding'],
     spoilboardHeight: value['spoilboardHeight'],
+    viseGrip: ViseGripToJSON(value['viseGrip']),
     status: value['status'],
   }
 }

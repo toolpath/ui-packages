@@ -129,17 +129,33 @@ export interface PartResponse {
    */
   regions: Array<Region>
   /**
-   * Features recognized during this processing run.
+   * Features recognized during this processing run: those of `candidateDirections`, and for a result with a `maxTiltDeg` those of `tiltDirections` too.
    * @type {Array<PartFeature>}
    * @memberof PartResponse
    */
   features: Array<PartFeature>
   /**
-   * Directions the part was analyzed from, and so the ones its features, a `setupPlan` and a `planSpec` can name: those the directions analysis chose, best first, then the added directions it could analyze the part from, in the order added.
+   * Directions the part was analyzed from, and so the ones its features, a `setupPlan` and a `planSpec` can name: those the directions analysis chose, best first, then the added directions it could analyze the part from, in the order added. For a result made with a `maxTiltDeg`, features may also be read from `tiltDirections`, which a setup cannot be along but a stated feature’s `direction` can name.
    * @type {Array<Vec3>}
    * @memberof PartResponse
    */
   candidateDirections: Array<Vec3>
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * The tilt, in degrees, this result was read for: the part’s `maxTiltDeg` when it was queued. Its `features` then also hold those of `tiltDirections`, which may be none: the part may have no direction such a machine would tilt to, and a reading that failed leaves the analysis standing with none. Null for a result read for no tilt.
+   * @type {number}
+   * @memberof PartResponse
+   */
+  maxTiltDeg: number | null
+  /**
+   * **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   *
+   * The directions a machine tilting `maxTiltDeg` would tilt to from the `candidateDirections`, which a setup is never along, in the order Toolpath chose them, a direction with only a profile included. A result read before they were recorded lists instead every `machiningDirection` of `features` that is not one of `candidateDirections`, in direction order (x, then y, then z). Their features are listed for a `planSpec` to state one with that `direction` in a setup within the tilt of it, but for profiles, which are never machined tilted; none has a datasheet yet. They are not trimmed for any setup: one over a region a setup would stand the part on is still listed, and stated in a plan it is planned as stated. A plan on a machine of another tilt, or held otherwise, may read them otherwise, under other `featureTag`s. Empty where `maxTiltDeg` is null.
+   * @type {Array<Vec3>}
+   * @memberof PartResponse
+   */
+  tiltDirections: Array<Vec3>
   /**
    * Every direction detected on the part, best first — the axes of its holes and curved walls, the normals of its planes and the axes of its prisms, each both ways round. `candidateDirections` were chosen from these, and any other can be added to the part with **Analyze a part**: pass it back exactly as served. Null on part results made before this was recorded.
    * @type {Array<Vec3>}
@@ -221,6 +237,8 @@ export function instanceOfPartResponse(value: object): value is PartResponse {
   if (!('regions' in value) || value['regions'] === undefined) return false
   if (!('features' in value) || value['features'] === undefined) return false
   if (!('candidateDirections' in value) || value['candidateDirections'] === undefined) return false
+  if (!('maxTiltDeg' in value) || value['maxTiltDeg'] === undefined) return false
+  if (!('tiltDirections' in value) || value['tiltDirections'] === undefined) return false
   if (!('discoveredDirections' in value) || value['discoveredDirections'] === undefined)
     return false
   if (!('addedDirections' in value) || value['addedDirections'] === undefined) return false
@@ -257,6 +275,8 @@ export function PartResponseFromJSONTyped(json: any, ignoreDiscriminator: boolea
     regions: (json['regions'] as Array<any>).map(RegionFromJSON),
     features: (json['features'] as Array<any>).map(PartFeatureFromJSON),
     candidateDirections: (json['candidateDirections'] as Array<any>).map(Vec3FromJSON),
+    maxTiltDeg: json['maxTiltDeg'],
+    tiltDirections: (json['tiltDirections'] as Array<any>).map(Vec3FromJSON),
     discoveredDirections:
       json['discoveredDirections'] == null
         ? null
@@ -305,6 +325,8 @@ export function PartResponseToJSONTyped(
     regions: (value['regions'] as Array<any>).map(RegionToJSON),
     features: (value['features'] as Array<any>).map(PartFeatureToJSON),
     candidateDirections: (value['candidateDirections'] as Array<any>).map(Vec3ToJSON),
+    maxTiltDeg: value['maxTiltDeg'],
+    tiltDirections: (value['tiltDirections'] as Array<any>).map(Vec3ToJSON),
     discoveredDirections:
       value['discoveredDirections'] == null
         ? null
