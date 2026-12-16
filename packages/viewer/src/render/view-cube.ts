@@ -481,6 +481,8 @@ const VIEW_CUBE_REACH = Math.ceil(VIEW_CUBE_HALF_PX * Math.sqrt(3))
 export interface ViewCubePlace {
   alignment?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
   margin?: readonly [number, number]
+  /** As `<ViewCube>`'s own `scale`. */
+  scale?: number
 }
 
 /**
@@ -492,10 +494,10 @@ export interface ViewCubePlace {
 export const onViewCube = (
   { x, y }: { x: number; y: number },
   viewport: ViewportSize,
-  { alignment = 'top-right', margin = VIEW_CUBE_MARGIN }: ViewCubePlace,
+  { alignment = 'top-right', margin = VIEW_CUBE_MARGIN, scale = 1 }: ViewCubePlace,
 ): boolean => {
   const [across, down] = margin
   const centreX = alignment.endsWith('left') ? across : viewport.width - across
   const centreY = alignment.startsWith('top') ? down : viewport.height - down
-  return Math.hypot(x - centreX, y - centreY) <= VIEW_CUBE_REACH
+  return Math.hypot(x - centreX, y - centreY) <= VIEW_CUBE_REACH * scale
 }

@@ -73,6 +73,8 @@ export const Axes = ({ size = 25 }: AxesProps) => (
 export interface ViewCubeProps {
   alignment?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
   margin?: [number, number]
+  /** The cube's size, as a share of its default: `0.6` for a small viewer. */
+  scale?: number
   theme?: Partial<ViewerTheme>
   /**
    * Called with the view the cube was clicked for, once the camera gets there;
@@ -103,6 +105,7 @@ const EDGE_OPACITY = 0.6
 export const ViewCube = ({
   alignment = 'top-right',
   margin = VIEW_CUBE_MARGIN,
+  scale = 1,
   theme,
   onViewChange,
   dragToOrbit = true,
@@ -114,6 +117,7 @@ export const ViewCube = ({
   return (
     <GizmoHelper alignment={alignment} margin={margin}>
       <Cube
+        scale={scale}
         theme={resolved}
         camera={camera}
         dragToOrbit={dragToOrbit}
@@ -124,11 +128,13 @@ export const ViewCube = ({
 }
 
 const Cube = ({
+  scale,
   theme,
   camera,
   dragToOrbit,
   onViewChange,
 }: {
+  scale: number
   theme: ViewerTheme
   camera: Camera
   dragToOrbit: boolean
@@ -215,7 +221,11 @@ const Cube = ({
     })
 
   return (
-    <group ref={group} scale={VIEW_CUBE_HALF_PX} onClick={(event) => event.stopPropagation()}>
+    <group
+      ref={group}
+      scale={VIEW_CUBE_HALF_PX * scale}
+      onClick={(event) => event.stopPropagation()}
+    >
       {regions.map(({ name, geometry }) => (
         <mesh
           key={name}

@@ -216,6 +216,13 @@ describe('cubeZones', () => {
 describe('onViewCube', () => {
   const viewport = { width: 800, height: 600 }
 
+  it('reaches only as far as a smaller cube is drawn', () => {
+    const viewport = { width: 800, height: 600 }
+    expect(onViewCube({ x: 680, y: 80 }, viewport, {})).toBe(true)
+    expect(onViewCube({ x: 680, y: 80 }, viewport, { scale: 0.5 })).toBe(false)
+    expect(onViewCube({ x: 720, y: 80 }, viewport, { scale: 0.5 })).toBe(true)
+  })
+
   it('finds the cube in the top right corner, where it stands unless told', () => {
     expect(onViewCube({ x: 720, y: 80 }, viewport, {})).toBe(true)
     expect(onViewCube({ x: 80, y: 520 }, viewport, {})).toBe(false)

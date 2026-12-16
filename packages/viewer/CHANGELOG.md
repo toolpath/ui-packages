@@ -1,5 +1,15 @@
 # @toolpath/viewer
 
+## 3.18.0
+
+### Minor Changes
+
+- 4f43b31: `<ViewCube>` takes a `scale`, so an app can draw a smaller cube in a small viewer. `<MeasureTool>`'s `viewCube` takes it too.
+
+### Patch Changes
+
+- 955ab59: A large stock's outline is now built one slice per animation frame, so the viewer keeps drawing while it builds. Before, the slices ran back to back and the page could stall for a few hundred milliseconds when a new stock was shown.
+
 ## 3.17.0
 
 ### Minor Changes

@@ -866,6 +866,7 @@ const labelled = {
 ### `<ViewCube>`, `<Grid>`, and `<Axes>`
 
 `ViewCube` defaults to `alignment="top-right"` and `margin={[80, 80]}` (pixels).
+`scale` draws it smaller or larger, 1 by default.
 Clicking a face, edge or corner eases the camera there and frames the part; it
 lands at once for somebody who asks for less motion, and a drag or the wheel stops
 it where it is. `onViewChange` receives a `ViewName`, including diagonal names,

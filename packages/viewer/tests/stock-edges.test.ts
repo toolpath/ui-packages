@@ -81,6 +81,31 @@ describe('buildStockEdges', () => {
     expect(Array.from(positions!)).toEqual(threeEdges(geometry))
   })
 
+  it('runs one slice a frame where there are frames, and builds the same outline', () => {
+    const frames: Array<() => void> = []
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run))
+    vi.stubGlobal('cancelAnimationFrame', () => undefined)
+    try {
+      const geometry = large()
+      let positions: Float32Array | null = null
+      buildStockEdges(geometry, (built) => {
+        positions = built
+      })
+      // Nothing runs outside a frame, and a frame runs one slice only.
+      expect(frames).toHaveLength(1)
+      let ran = 0
+      while (frames.length > 0 && positions === null) {
+        frames.shift()!()
+        ran += 1
+        expect(frames.length).toBeLessThanOrEqual(1)
+      }
+      expect(ran).toBeGreaterThan(1)
+      expect(Array.from(positions!)).toEqual(threeEdges(geometry))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('never answers once cancelled', async () => {
     const onDone = vi.fn()
     const cancel = buildStockEdges(large(), onDone)

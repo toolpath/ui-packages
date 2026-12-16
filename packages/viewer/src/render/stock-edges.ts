@@ -128,10 +128,18 @@ export function triangleCount(geometry: BufferGeometry): number {
 }
 
 /**
- * The next turn of the event loop without the 4 ms clamp nested timeouts get:
- * a message to oneself, where the platform has channels.
+ * When the next slice may run. In a browser, the next animation frame: one slice a frame leaves the
+ * rest of every frame to drawing, where slices chained back to back through the event loop keep
+ * the page too busy to draw for as long as the build lasts (half a second of stock cut by a fine
+ * tool, with the camera frozen meanwhile). Where there are no frames, the next turn of the event
+ * loop without the 4 ms clamp nested timeouts get: a message to oneself, where the platform has
+ * channels.
  */
 const nextTurn = (run: () => void): (() => void) => {
+  if (typeof requestAnimationFrame === 'function') {
+    const frame = requestAnimationFrame(() => run())
+    return () => cancelAnimationFrame(frame)
+  }
   if (typeof MessageChannel === 'undefined') {
     const timer = setTimeout(run, 0)
     return () => clearTimeout(timer)
@@ -151,7 +159,7 @@ const nextTurn = (run: () => void): (() => void) => {
 
 /**
  * Builds the outline in slices of {@link SLICE_MS}, handing the page back
- * between them, and calls `onDone` with the positions — the same ones
+ * between them (a frame between each, in a browser), and calls `onDone` with the positions — the same ones
  * {@link stockEdgePositions} returns. The first slice runs on the next turn, not
  * now, so whatever showed the stock gets its frame first. Returns a cancel,
  * after which `onDone` is never called.

@@ -51,11 +51,11 @@ export interface MeasureToolProps {
   /** Added to every label's `className`, beside {@link MEASURE_LABEL_CLASS}. Ignored on React Native. */
   labelClassName?: string
   /**
-   * The `alignment` and `margin` of the `<ViewCube>` beside the part, whose
+   * The `alignment`, `margin` and `scale` of the `<ViewCube>` beside the part, whose
    * clicks are its own. `<ViewCube>`'s defaults unless told; null where there
    * is no cube.
    */
-  viewCube?: Pick<ViewCubeProps, 'alignment' | 'margin'> | null
+  viewCube?: Pick<ViewCubeProps, 'alignment' | 'margin' | 'scale'> | null
   /**
    * Place points rather than take faces, as Alt (Option) does on the web,
    * where either one does it. For a touch screen, which has no Alt.
