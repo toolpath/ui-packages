@@ -24,17 +24,19 @@ import {
 } from '../check/checks'
 import {
   currentFor,
-  findPlaced,
-  framesOf,
   assignmentOf,
   assignTargetOf,
+  locate,
+  tagsOf,
   type Constraints,
-  type PlacedGroup,
+  type DraftSetup,
+  type Located,
+  type MaxTiltOf,
 } from '../draft/constraints'
 import {
-  allGroups,
+  allViews,
   draftView,
-  groupPath,
+  viewPath,
   listsTag,
   planCounts,
   sharedFaces,
@@ -47,7 +49,7 @@ import {
   machines,
   resultsView,
   setupOf,
-  type ResultsGroupView,
+  type ResultsTreeView,
   type ResultsSetupView,
 } from '../results/view'
 
@@ -66,7 +68,7 @@ export interface PartAnalysis {
   features: ReadonlyArray<CoverageFeature & { machiningDirection?: PlanDirection }>
   /** The kernel that read the part: faces done under another kernel's numbering are let go. */
   kernelVersion: string | null
-  /** The directions the part's report and its pending request say a group can face. */
+  /** The directions the part's report and its pending request say a setup can be cut from. */
   directions: DirectionsKnown
 }
 
@@ -96,8 +98,10 @@ export interface PlanDetailsInputs {
   part: PlanDetailsPart
   /** Null before the part's analysis is read: no face is classified, and no direction is known. */
   analysis: PartAnalysis | null
-  /** Whether `plan` is of `saved`: only then are its setups named by the groups they are from. */
+  /** Whether `plan` is of `saved`: only then are its setups named by the setups they are from. */
   planIsOfSaved: boolean
+  /** How far each machine tilts (`PlanRules.maxTiltOf`): where an assignment from a direction goes. */
+  maxTiltOf?: MaxTiltOf
   /**
    * Whether the results can be read from `plan`: false while the run they are of is still being
    * read — a new plan on its way, or its checks — so the results view says nothing of the last
@@ -115,8 +119,8 @@ export interface PlanDetailsInputs {
 /** The person's constraints, as the tree and the Constraints view show them. */
 export interface PlanDetailsConstraints {
   setups: ReadonlyArray<PlanSetupView>
-  /** Every group of the tree, in tree order. */
-  groups: ReadonlyArray<PlanSetupView>
+  /** Every setup and frame of the tree, in tree order. */
+  views: ReadonlyArray<PlanSetupView>
   /** Every feature assigned, by tag (lower case). */
   assigned: ReadonlySet<string>
   /**
@@ -132,17 +136,19 @@ export interface PlanDetailsConstraints {
   counts: { assigned: number; done: number; open: number }
   /** What would stop Toolpath taking the constraints, and what is worth knowing first. */
   checks: ReadonlyArray<PlanCheck>
-  /** What `checks` reads of the part: Auto folders and Auto plan state nothing it blocks. */
+  /** What `checks` reads of the part: Auto plan states nothing it blocks. */
   checkContext: CheckContext
 }
 
 /** Toolpath's plan, as the Results view shows it. */
 export interface PlanDetailsResults {
   setups: ReadonlyArray<ResultsSetupView>
-  /** The setups as the saved groups nest them: what the Results tree lists (`resultsView`). */
-  tree: ReadonlyArray<ResultsGroupView>
-  /** Groups no setup was planned from. */
-  leftOut: ReadonlyArray<{ groupId: string; name: string }>
+  /** The setups as saved: what the Results tree lists (`resultsView`). */
+  tree: ReadonlyArray<ResultsTreeView>
+  /** Setups of the constraints no setup was planned from. */
+  leftOut: ReadonlyArray<{ id: string; name: string }>
+  /** The setups as their faces are shown: a 3+2 one's in frames (`ResultsView.faceSetups`). */
+  faceSetups: ReadonlyArray<PlanSetupView>
   /** Every feature the plan's actions cut, by tag (lower case); none before the plan is read. */
   machined: ReadonlySet<string>
   /**
@@ -174,26 +180,30 @@ export interface PlanDetailsResults {
 
 /** What `planDetails` looks up: in the constraints held now, or in Toolpath's plan. */
 export interface PlanDetailsFind {
-  group: (id: string) => PlacedGroup | undefined
-  /** A group's name with the groups it is in: `Group 1 › Side`. Empty for no group. */
+  /** A setup or frame in the constraints held now, where it sits. */
+  locate: (id: string) => Located | undefined
+  /** A frame's name with its setup's: `Setup 1 › Frame 2`. Empty for none. */
   path: (id: string) => string
-  /** The group a feature is assigned in, and the tag as the assignment spells it. */
-  assignmentOf: (tag: string) => { groupId: string; tag: string } | null
-  /** The group an assignment from this direction goes in; null where assigning adds a setup. */
+  /** The setup a feature is stated in, the tag as it is spelled there, and its direction. */
+  assignmentOf: (tag: string) => ReturnType<typeof assignmentOf>
+  /** The setup an assignment from this direction goes in; null where assigning adds a setup. */
   assignTarget: (direction: PlanDirection) => string | null
   /** The setup of Toolpath's plan that machines a feature. */
   resultSetup: (tag: string) => ResultsSetupView | null
-  /** Whether a group (by id) or a setup of Toolpath's plan (by index) holds a feature. */
-  holds: (group: string | number, tag: string) => boolean
+  /**
+   * Whether a frame — or a setup, in one of its frames — (by id) or a setup of Toolpath's plan (by
+   * index) holds a feature.
+   */
+  holds: (at: string | number, tag: string) => boolean
 }
 
-/** Which faces to show: which tab, and which group is open. The app gives each kind its colour. */
+/** Which faces to show: which tab, and which setup or frame is open. The app gives each kind its colour. */
 export interface FacesView {
   tab: 'constraints' | 'results'
-  /** The open group's id; null with no group open. */
+  /** The open setup's or frame's id; null with none open. */
   openId: string | null
-  /** Direction colours on: every group shows. Off, only the open group. */
-  everyGroup?: boolean
+  /** Direction colours on: every frame shows. Off, only the open one's. */
+  everyFrame?: boolean
   /** List what nothing machines. Off where the app shows something else there. */
   uncovered?: boolean
 }
@@ -237,7 +247,13 @@ export const planDetails = (inputs: PlanDetailsInputs): PlanDetails => {
     constraints,
     results,
     find: findOf(inputs, constraints, results),
-    faces: (shown) => facesOf(shown, shown.tab === 'results' ? results : constraints),
+    faces: (shown) =>
+      facesOf(
+        shown,
+        shown.tab === 'results'
+          ? { coverage: results.coverage, setups: results.faceSetups }
+          : constraints,
+      ),
   }
 }
 
@@ -249,10 +265,8 @@ const constraintsOf = ({
 }: PlanDetailsInputs): PlanDetailsConstraints => {
   const kernel = analysis?.kernelVersion ?? null
   const setups = once(() => (draft ? draftView(draft, part, plan) : []))
-  const groups = once(() => allGroups(setups()))
-  const assigned = once(() =>
-    tagSet(framesOf(draft?.setups ?? []).flatMap((frame) => frame.features)),
-  )
+  const views = once(() => allViews(setups()))
+  const assigned = once(() => tagSet((draft?.setups ?? []).flatMap(tagsOf)))
   const done = once(() => (draft ? currentFor(draft.done, draft.doneKernel, kernel) : []))
   // A trimmed feature is the constraints' only where it is assigned.
   const features = once(() => (analysis ? planFeaturesOf(analysis.features, plan, assigned()) : []))
@@ -281,8 +295,8 @@ const constraintsOf = ({
     get setups() {
       return setups()
     },
-    get groups() {
-      return groups()
+    get views() {
+      return views()
     },
     get assigned() {
       return assigned()
@@ -312,7 +326,14 @@ const resultsOf = (
 ): PlanDetailsResults => {
   const { plan, saved, part, analysis, planIsOfSaved, materialFree } = inputs
   const kernel = analysis?.kernelVersion ?? null
-  const view = once(() => resultsView({ plan, constraints: planIsOfSaved ? saved : null, part }))
+  const view = once(() =>
+    resultsView({
+      plan,
+      constraints: planIsOfSaved ? saved : null,
+      part,
+      reportFeatures: analysis?.features,
+    }),
+  )
   const done = once(() => (saved ? currentFor(saved.done, saved.doneKernel, kernel) : []))
   const machined = once(() => planTags(plan?.setups ?? []))
   const features = once(() => (analysis ? planFeaturesOf(analysis.features, plan) : []))
@@ -336,13 +357,12 @@ const resultsOf = (
   }))
   const counted = once(() => planCounts(view().setups))
   const changed = once(() => changedSinceResults(saved?.changed ?? false, view().setups.length))
-  // The groups the plan is made from: the draft can hold groups added since.
-  const groups = once(() => (planIsOfSaved && saved ? allGroups(draftView(saved, part, plan)) : []))
   const confirm = once(() =>
     confirmChecks(constraints.checks, {
       changed: changed(),
       notMachined: coverage() ? notMachined().length : null,
-      groups: machinedFrames(groups(), view().setups),
+      // The setups the plan is made from: the draft can hold setups added since.
+      stated: planIsOfSaved && saved ? machinedSetups(saved.setups, view().setups) : [],
       setups: view().setups.map((setup) => ({
         idx: setup.idx,
         notMachined: setup.notMachined.map((row) => row.tag),
@@ -359,6 +379,9 @@ const resultsOf = (
     },
     get leftOut() {
       return view().leftOut
+    },
+    get faceSetups() {
+      return view().faceSetups
     },
     get machined() {
       return machined()
@@ -393,43 +416,43 @@ const resultsOf = (
   }
 }
 
-/** Each frame of the constraints, and whether the plan machines something in it or inside it. */
-const machinedFrames = (
-  groups: ReadonlyArray<PlanSetupView>,
+/** Each setup of the constraints, and whether the plan machines something in it. */
+const machinedSetups = (
+  stated: ReadonlyArray<DraftSetup>,
   setups: ReadonlyArray<ResultsSetupView>,
-): ConfirmContext['groups'] => {
-  const machinesIn = (group: PlanSetupView): boolean =>
-    setups.some((setup) => setup.fromGroup === group.id && setup.rows.length > 0) ||
-    group.groups.some(machinesIn)
-  return groups
-    .filter((group) => group.isFrame)
-    .map((group) => ({ id: group.id, name: group.name, machined: machinesIn(group) }))
-}
+): ConfirmContext['stated'] =>
+  stated.map(({ id, name }) => ({
+    id,
+    name,
+    machined: setups.some((each) => each.fromSetup === id && each.rows.length > 0),
+  }))
 
 const findOf = (
-  { draft }: PlanDetailsInputs,
+  { draft, maxTiltOf }: PlanDetailsInputs,
   constraints: PlanDetailsConstraints,
   results: PlanDetailsResults,
 ): PlanDetailsFind => {
   const setups = draft?.setups ?? []
   return {
-    group: (id) => findPlaced(setups, id),
-    path: (id) => groupPath(constraints.setups, id),
+    locate: (id) => locate(setups, id),
+    path: (id) => viewPath(constraints.setups, id),
     assignmentOf: (tag) => assignmentOf(setups, tag),
-    assignTarget: (direction) => assignTargetOf(setups, direction),
+    assignTarget: (direction) => assignTargetOf(setups, direction, maxTiltOf),
     resultSetup: (tag) => setupOf(results.setups, tag),
-    holds: (group, tag) =>
-      typeof group === 'number'
-        ? results.setups.some((setup) => setup.idx === group && machines(setup, tag))
-        : constraints.groups.some((each) => each.id === group && listsTag(each, tag)),
+    holds: (at, tag) =>
+      typeof at === 'number'
+        ? results.setups.some((setup) => setup.idx === at && machines(setup, tag))
+        : constraints.views.some(
+            (each) => (each.id === at || each.parentId === at) && listsTag(each, tag),
+          ),
   }
 }
 
 /** How one tab's faces show, and which other directions share them, from its coverage and groups. */
 const facesOf = (
-  { openId, everyGroup, uncovered }: FacesView,
+  { openId, everyFrame, uncovered }: FacesView,
   tab: Pick<PlanDetailsConstraints, 'coverage' | 'setups'>,
 ): ReturnType<PlanDetails['faces']> => {
-  const input = { faces: tab.coverage?.faces ?? NO_FACES, setups: tab.setups, openId, everyGroup }
+  const input = { faces: tab.coverage?.faces ?? NO_FACES, setups: tab.setups, openId, everyFrame }
   return { faces: shownFaces({ ...input, uncovered }), shared: sharedFaces(input) }
 }

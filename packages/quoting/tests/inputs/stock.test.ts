@@ -7,21 +7,23 @@ import {
   effectiveStock,
   fixedBoxCheck,
   materialFreeRegions,
-  NO_FIRST_FOLDER,
+  NO_FIRST_SETUP,
   parseStock,
   placedAlong,
   sameStock,
   stockBodyIndexOf,
   stockEdited,
   stockRequest,
-  TILTED_FIRST_FOLDER,
+  TILTED_FIRST_SETUP,
   type FixedStock,
 } from '../../src/inputs/stock'
 import {
   isPermanentPlanFailure,
+  UNREADABLE_PLAN,
   PART_BODY_LOST,
   planFailureWords,
   REGION_PLAN_REFUSALS,
+  SETUP_REFUSALS,
   STOCK_BODY_LOST,
   STOCK_BODY_MISFIT,
   STOCK_BODY_REFUSALS,
@@ -170,8 +172,8 @@ describe('a fixed box sent in the first setup’s frame', () => {
   })
 
   it('can’t be sent without a first folder, or with one facing off the axes', () => {
-    expect(stockRequest(box(1, 2, 3), null)).toBe(NO_FIRST_FOLDER)
-    expect(stockRequest(box(1, 2, 3), vec(0, Math.SQRT1_2, Math.SQRT1_2))).toBe(TILTED_FIRST_FOLDER)
+    expect(stockRequest(box(1, 2, 3), null)).toBe(NO_FIRST_SETUP)
+    expect(stockRequest(box(1, 2, 3), vec(0, Math.SQRT1_2, Math.SQRT1_2))).toBe(TILTED_FIRST_SETUP)
   })
 
   it('applies the envelope in that frame: 30 in along the direction, 80 × 50 in across it', () => {
@@ -340,6 +342,11 @@ describe('a body of the part’s file as its stock', () => {
     expect(isPermanentPlanFailure(raw)).toBe(true)
   })
 
+  it('takes a saved plan that can’t be read as permanent: only setting it up again gets past it', () => {
+    expect(isPermanentPlanFailure(UNREADABLE_PLAN)).toBe(true)
+    expect(planFailureWords(UNREADABLE_PLAN, null)).toBe(UNREADABLE_PLAN)
+  })
+
   it('takes a misfit, and a stock body Toolpath refused, as permanent too: same inputs, same answer', () => {
     const outside =
       'part_outside_initial_stock: the part stands outside its stock body, body 2 of its file'
@@ -358,6 +365,18 @@ describe('a body of the part’s file as its stock', () => {
         'unholdable_initial_stock: the fixture cannot hold the initial stock in any direction',
       ),
     ).toBe(true)
+  })
+
+  it('takes setups Toolpath refused as stated as permanent, said in terms of setups', () => {
+    expect(Object.keys(SETUP_REFUSALS).sort()).toEqual([
+      'too_many_setup_groups',
+      'too_many_tool_libraries',
+    ])
+    for (const words of Object.values(SETUP_REFUSALS)) {
+      expect(isPermanentPlanFailure(words)).toBe(true)
+      expect(words).not.toMatch(/\bjobs?\b/i)
+      expect(words.length).toBeLessThanOrEqual(120)
+    }
   })
 
   it('takes a failure that another run can get past as not permanent', () => {
@@ -411,12 +430,12 @@ describe('a fixed box held for Apply', () => {
 
   it('says why it can’t be sent, which Apply waits on', () => {
     expect(fixedBoxCheck(box(210, 40, 80), null, size, 'mm')).toEqual({
-      problem: NO_FIRST_FOLDER,
-      applyReason: NO_FIRST_FOLDER,
+      problem: NO_FIRST_SETUP,
+      applyReason: NO_FIRST_SETUP,
     })
     expect(fixedBoxCheck(box(210, 40, 80), vec(0.6, 0, 0.8), size, 'mm')).toEqual({
-      problem: TILTED_FIRST_FOLDER,
-      applyReason: TILTED_FIRST_FOLDER,
+      problem: TILTED_FIRST_SETUP,
+      applyReason: TILTED_FIRST_SETUP,
     })
     expect(fixedBoxCheck(box(210, 763, 80), vec(0, -1, 0), size, 'mm')).toEqual({
       problem: BOX_ENVELOPE,

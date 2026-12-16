@@ -27,10 +27,36 @@ export const STOCK_BODY_REFUSALS: Readonly<Record<string, string>> = {
 }
 
 /**
+ * Toolpath's refusals of a plan's setups as stated, by their code (Engine API 1.53, 400), in words
+ * to show: setups making more planning jobs than it plans in one plan (a change of tool crib, fallback
+ * tools or the machine's top spindle speed starts one, as does a direction stated again; a change of
+ * workholding, grip or tilt alone does not), and cribs naming more Fusion libraries between them than
+ * it plans with. A plan refused for one is recorded failed with them; only other setups get past it.
+ */
+export const SETUP_REFUSALS: Readonly<Record<string, string>> = {
+  too_many_setup_groups:
+    'The setups change tool crib or machine speed, or repeat a direction, over 15 times. Give more in a row the same ones.',
+  too_many_tool_libraries:
+    'The setups’ tool cribs name more than 16 Fusion libraries in all. Use fewer across the setups.',
+}
+
+/**
+ * Setups held one way in one group: a draft refused so on save, or setups of two groups sent as one
+ * because their machines, cribs and workholding resolve alike (`directionTwice`).
+ */
+export const DIRECTION_TWICE =
+  'Each direction can be cut once among setups in a row on one machine, tool crib, workholding and process type.'
+
+/**
  * Why Toolpath refuses to send a plan stated by region (`planSpec`), in words to show with what to
  * do: the plan is recorded failed with them, and `refusalClauses` says them as they are. Each is
- * for inputs made under another analysis of the part, or more regions than one plan spec holds, so
- * only changing the inputs gets past it — except an analysis that numbers no regions
+ * for inputs made under another analysis of the part, more regions than one plan spec holds, or a
+ * machine or tool library a setup names that no longer exists (`setupMachineGone`,
+ * `setupLibraryGone`), a feature stated from a direction its setup's machine does not tilt to
+ * (`setupBeyondTilt`), a 3+2 setup on a machine that no longer runs 3+2 (`setupMachineNoTilt`), or
+ * setups of two groups that resolve alike holding one direction (`directionTwice`). The last three
+ * a change to the workspace's settings can lift, so Try again sends again; for the rest only
+ * changing the inputs gets past it — except an analysis that numbers no regions
  * (`notAnalyzedByRegion`), which Try again reads again (`runDecision`).
  */
 export const REGION_PLAN_REFUSALS = {
@@ -45,7 +71,33 @@ export const REGION_PLAN_REFUSALS = {
     'This part was analyzed before plans could be stated by region. Try again to analyze it again.',
   tooManyRegions:
     'This plan states more faces than Toolpath takes in one plan. Ignore fewer faces, make fewer or smaller custom features, or set threads on fewer holes.',
+  setupMachineGone: 'A setup’s machine no longer exists. Choose another machine for it.',
+  setupLibraryGone:
+    'A tool library in a setup’s tool crib no longer exists. Choose its tools again.',
+  setupBeyondTilt:
+    'A setup states a feature from a direction its machine doesn’t tilt to. Move the feature, or choose another machine.',
+  setupMachineNoTilt:
+    'A 3+2 setup’s machine no longer runs 3+2. Choose another machine for it, or make it 3 axis.',
+  directionTwice: DIRECTION_TWICE,
 } as const
+
+/**
+ * The refusals above that the workspace's settings can lift without the part's inputs changing — a
+ * machine's tilt or processes, a workspace's fallback library: refused before anything was sent, so
+ * Try again sends again, at no cost (`isPermanentPlanFailure`).
+ */
+const SETTLED_BY_SETTINGS: ReadonlyArray<string> = [
+  REGION_PLAN_REFUSALS.setupBeyondTilt,
+  REGION_PLAN_REFUSALS.setupMachineNoTilt,
+  REGION_PLAN_REFUSALS.directionTwice,
+]
+
+/**
+ * Why a part whose saved plan can't be read is not sent (the app reads it as stating nothing, so
+ * its pages still show): only setting its plan up again, and saving it, gets past it.
+ */
+export const UNREADABLE_PLAN =
+  'This part’s saved plan can’t be read. Open Plan Part and set it up again.'
 
 /**
  * Why Toolpath could not plan a part whose own body its file no longer holds as it did when the
@@ -106,9 +158,12 @@ const PERMANENT_FAILURES: ReadonlyArray<string> = [
   STOCK_BODY_LOST,
   STOCK_BODY_UNUSABLE,
   STOCK_BODY_MISFIT,
+  UNREADABLE_PLAN,
   ...Object.values(STOCK_BODY_REFUSALS),
+  ...Object.values(SETUP_REFUSALS),
   ...Object.values(REGION_PLAN_REFUSALS).filter(
-    (words) => words !== REGION_PLAN_REFUSALS.notAnalyzedByRegion,
+    (words) =>
+      words !== REGION_PLAN_REFUSALS.notAnalyzedByRegion && !SETTLED_BY_SETTINGS.includes(words),
   ),
 ]
 
@@ -120,6 +175,7 @@ const PERMANENT_CODES: ReadonlyArray<string> = [
   'stock_body_unusable',
   'unknown_body',
   'stock_body_requires_file',
+  ...Object.keys(SETUP_REFUSALS),
   'part_outside_initial_stock',
   'unholdable_initial_stock',
 ]
@@ -127,10 +183,13 @@ const PERMANENT_CODES: ReadonlyArray<string> = [
 /**
  * Whether a failed plan failed for good: its part's body or its stock body lost to the file, a part
  * that doesn't fit its stock, stock its fixture can't hold, or a stock body Toolpath refused or
- * can't use — its own, one the file has no such body for, or any for a part not made from a file. Sending the same inputs again can
+ * can't use — its own, one the file has no such body for, or any for a part not made from a file —
+ * or setups Toolpath refused as stated (`SETUP_REFUSALS`). Sending the same inputs again can
  * only fail again, so offer no Try again: the words say what to change, and changing the stock asks
  * for a run of its own. Takes the error as the part keeps it (`planFailureWords`) or as Toolpath
- * gave it, as one kept before it was worded is.
+ * gave it, as one kept before it was worded is. Not a refusal the workspace's settings can lift: a
+ * setup beyond its machine's tilt, on a machine no longer running 3+2, or two groups resolving
+ * alike, each refused before anything was sent.
  */
 export const isPermanentPlanFailure = (error: string | null): boolean => {
   if (error === null) {

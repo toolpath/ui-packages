@@ -1,5 +1,84 @@
 # @toolpath/api
 
+## 0.31.0
+
+### Minor Changes
+
+- 7b8f15b: Regenerate the TypeScript SDK for Engine API 1.54.0.
+
+  ### Engine API 1.54.0
+
+  Features you state by their regions can be measured on their own, a plan measures the features it
+  names that the part does not list, and features of tilt directions have datasheets. This release
+  moves the Engine API from tp-kernel 0.40.0 to 0.40.1, which reads parts, plans and toolpaths as
+  0.40.0 did.
+
+  **Measured features** (experimental; new `POST /v1/parts/{id}/measured-features` and
+  `GET /v1/parts/{id}/measured-features`):
+
+  - Experimental: **Measure features** takes features stated by their `direction`, `regions` and,
+    optionally, `featureType`, with the `preparationId` of the part the regions were read from (new
+    component `MeasureFeaturesRequest`), and answers each as a measured feature, in order: its `id`
+    and `specKey`, the statement's identity (new component `MeasureFeaturesResponse`). A direction
+    the part was not analyzed from is read first; one within 0.1° of the part's is read as the
+    part's. The kernel reads each feature as the type it states, or, stating none, as the narrowest
+    type its regions read as.
+  - Experimental: a feature stated before is the same measured feature. One already measured or
+    refused, or being measured by a job still queued or running, is answered as it is; a request of
+    only such features queues nothing and answers `jobId: null`, which can therefore mean that
+    another request's job is still measuring them: read their states. Otherwise it queues a
+    `measure-features` job for the rest. A refusal that says nothing about the feature is not kept: a
+    feature refused as `PreparationMismatch` (a worker of another kernel release took its job), or as
+    `Unresolved` with the `code` `fallback_budget_spent` (its job ran out of time before reaching
+    it), is measured again when stated again, in a new metered job.
+  - Metering: a request that queues a job is one DFM use, whatever its number of features, counted
+    once per part as the other repeated DFM calls are. A request whose features are all measured,
+    refused or being measured already is not metered. Where a concurrent request for the same new
+    features wrote them first, the later one queues nothing and its use is given back. An
+    `Idempotency-Key` replays the first job without metering again, even after the part was
+    analyzed again or its features were measured.
+  - Refused before anything is metered, past the replay check: a part not analyzed (409,
+    `part_not_analyzed`) and a `preparationId` that is not the part's (409, `stale_regions`:
+    analyze the part again and read its regions afresh). Refused (400): empty or repeated regions,
+    more than 5,000 features, features of more than 100 directions, more than 20,000 region indices
+    in all, or a direction that is not unit length.
+  - Experimental: a feature the kernel refuses is refused alone: where it refuses the features of a
+    request together, each is measured on its own, so the others keep their datasheets. A region
+    index the part does not have is a `RefusedType` refusal naming it.
+  - Experimental: **Get measured features** answers measured features by `ids` (those **Measure
+    features** answered) or by `tags` (those a plan names), with `include=contours` for their
+    outlines: each with its `state` (`pending`, `measured` or `refused`), `featureTag`, `datasheet`,
+    and, where refused, its `refusal` (new components `MeasuredFeature`, `MeasuredFeatureRefusal`
+    and `MeasuredFeaturesResponse`), and the ids or tags that named none in `notFound`. Unmetered.
+    A refusal's `kind` is the kernel's verdict: `RefusedType`, `WithheldRegions`, `ReadsAsNothing`,
+    `UnpreparedDirection`, `PreparationMismatch`, `Unmeasured`, `InvalidArgument` or `Unresolved`
+    (refused without a verdict on it, or not reached in time). Features asked for by `ids` are answered in the order asked.
+
+  **Plans** (`POST /v1/parts/{id}/plans`, `POST /v1/parts/{id}/toolpaths`,
+  `POST /v1/plans/{planId}/toolpaths`):
+
+  - Experimental: a plan measures the features it names that the part does not list — features its
+    `planSpec` states, what it trimmed of part features (`trimmedFeatures`), and features of the
+    directions it tilts to — in thin air, as a part feature is measured, so each such tag is found
+    with its datasheet by **Get measured features** (`tags=…`). A tag that already has one is not
+    measured again. Measuring stops starting new directions after 15 seconds per plan, the plan's
+    own stated and trimmed features first; what is left has no datasheet. Measuring never fails a
+    plan. Plans made before this release measured none.
+
+  **Part features** (`GET /v1/parts/{id}/features`, `PATCH /v1/parts/{id}/features`):
+
+  - Experimental: a feature of one of its part result's `tiltDirections` has a datasheet and
+    contours, measured from that direction, when the part is analyzed with `featureDetails`. A part
+    analyzed before this release has none for them until **Analyze part features** asks.
+  - **Analyze part features** measures features of tilt directions too: the refusal
+    `no_datasheet_features`, for a request naming only such features, is withdrawn. A request naming
+    features of tilt directions read for different tilts is refused (400, `mixed_tilts`), unmetered.
+
+  **Operations**:
+
+  - Run the migration, then deploy workers, then the API. The migration adds the
+    `part_measured_features` table.
+
 ## 0.30.0
 
 ### Minor Changes

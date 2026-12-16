@@ -1,5 +1,6 @@
 import type { FaceAxis } from './face-axis.js'
 import { Matrix3, Vector3, type Camera, type Matrix4 } from 'three'
+import { directionAt } from '../model/directions.js'
 import type { FeatureTag, PartModel, Vec3 } from '../model/types.js'
 import { bestOwner, rankOwners } from './selection.js'
 import type { SharpCorner } from './sharp-corners.js'
@@ -131,7 +132,8 @@ export interface BuildPickInput {
   readonly modifiers?: PickModifiers
   /**
    * The machining direction the pick is scoped to, as an index into
-   * `candidateDirections`. Narrows the owners to two, one, or **none** — the
+   * `candidateDirections`, or past them into `tiltDirections`
+   * (`activeDirectionOf`). Narrows the owners to two, one, or **none** — the
    * empty case is real, and reads as "nothing here in this direction" rather
    * than as a pick that missed.
    */
@@ -166,9 +168,7 @@ export function buildPick(input: BuildPickInput): PartPick {
   const owners = input.scope ? scopedOwners(model, owning, input.scope) : owning
   const context = {
     activeDirection:
-      input.activeDirection == null
-        ? null
-        : (model.candidateDirections[input.activeDirection] ?? null),
+      input.activeDirection == null ? null : directionAt(model, input.activeDirection),
     viewDirection: input.viewDirection ?? null,
   }
 

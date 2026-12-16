@@ -23,7 +23,7 @@ import {
 */
 
 /**
- * Mark done faces. An assignment — in any group — whose every face is done with them is
+ * Mark done faces. An assignment — in any setup — whose every face is done with them is
  * unassigned: the marking done wins. A plain unassign: the feature is open, its faces done.
  */
 export const markDoneEdit = (
@@ -41,6 +41,7 @@ export const markDoneEdit = (
   })
   return {
     intent: {
+      mayAddSetups: plan.mayAddSetups,
       setups: unassigned.reduce(
         (all, assignment) => unassignFeature(all, assignment.setupId, assignment.tag),
         [...plan.setups],
@@ -56,7 +57,11 @@ export const unmarkDoneEdit = (
   plan: Constraints,
   regions: ReadonlyArray<number>,
   context: Pick<PlanRules, 'kernel'>,
-): Constraints => ({ setups: [...plan.setups], ...withoutDone(plan, regions, context.kernel) })
+): Constraints => ({
+  mayAddSetups: plan.mayAddSetups,
+  setups: [...plan.setups],
+  ...withoutDone(plan, regions, context.kernel),
+})
 
 /**
  * What a Mark done click took, as the app reads it: the feature it means, if any, and its regions.
@@ -74,6 +79,7 @@ export const takeBackDone = (
   regions: ReadonlyArray<number>,
   context: Pick<PlanRules, 'kernel'>,
 ): Constraints => ({
+  mayAddSetups: plan.mayAddSetups,
   setups: [...plan.setups],
   ...doneAsSaved(plan, saved, regions, context.kernel),
 })

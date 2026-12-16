@@ -1,4 +1,4 @@
-import { directionIndexOf } from '../model/directions.js'
+import { activeDirectionOf } from '../model/directions.js'
 import type { FeatureTag } from '../model/types.js'
 import type { PartObject } from './part.js'
 import { type ViewerTheme, directionColor } from './theme.js'
@@ -124,9 +124,10 @@ export function applyHighlightLayers(
 
   for (const tag of layers.candidates ?? []) {
     const feature = part.model.features.find((candidate) => candidate.tag === tag)
-    const index = feature ? directionIndexOf(part.model, feature.machiningDirection) : -1
+    // A tilt direction's feature by its index past the candidates (`activeDirectionOf`).
+    const index = feature ? activeDirectionOf(part.model, feature.machiningDirection) : null
 
-    part.paintFeature(tag, index === -1 ? theme.hover : directionColor(index), CANDIDATE_WEIGHT)
+    part.paintFeature(tag, index === null ? theme.hover : directionColor(index), CANDIDATE_WEIGHT)
   }
 
   for (const tag of layers.selection ?? []) {

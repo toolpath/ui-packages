@@ -1,0 +1,176 @@
+{
+  "singleSetup": [
+    {
+      "preparationId": "a1",
+      "skippedRegions": [4],
+      "setups": [
+        {
+          "direction": {
+            "x": 0,
+            "y": 0,
+            "z": 1
+          },
+          "features": [
+            {
+              "regions": [1],
+              "featureType": "face"
+            },
+            {
+              "regions": [2],
+              "featureType": "wall"
+            }
+          ]
+        }
+      ],
+      "additionalDirections": []
+    }
+  ],
+  "nestedGroups": [
+    {
+      "preparationId": "a1",
+      "skippedRegions": [4],
+      "setups": [
+        {
+          "direction": {
+            "x": 0,
+            "y": 0,
+            "z": 1
+          },
+          "features": [
+            {
+              "regions": [1],
+              "featureType": "face"
+            },
+            {
+              "regions": [2],
+              "featureType": "wall"
+            }
+          ]
+        },
+        {
+          "direction": {
+            "x": 0,
+            "y": 0,
+            "z": -1
+          }
+        }
+      ]
+    }
+  ],
+  "indexedTilts": [
+    {
+      "preparationId": "a1",
+      "skippedRegions": [4],
+      "setups": [
+        {
+          "direction": {
+            "x": 0,
+            "y": 0,
+            "z": 1
+          },
+          "features": [
+            {
+              "regions": [1],
+              "featureType": "face"
+            },
+            {
+              "regions": [2],
+              "featureType": "wall"
+            }
+          ]
+        },
+        {
+          "direction": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          },
+          "features": [
+            {
+              "regions": [3],
+              "featureType": "pocket"
+            }
+          ]
+        },
+        {
+          "direction": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          },
+          "features": [
+            {
+              "regions": [5, 6],
+              "featureType": "slot"
+            }
+          ]
+        },
+        {
+          "direction": {
+            "x": 0,
+            "y": 0,
+            "z": -1
+          }
+        }
+      ]
+    }
+  ],
+  "followersPinned": [
+    {
+      "preparationId": "a1",
+      "skippedRegions": [4],
+      "setups": [
+        {
+          "direction": {
+            "x": 0,
+            "y": 0,
+            "z": -1
+          },
+          "exclusiveRegions": [8, 9, 10],
+          "features": [
+            {
+              "regions": [7],
+              "featureType": "face"
+            },
+            {
+              "regions": [8, 9]
+            },
+            {
+              "regions": [10],
+              "featureType": "face"
+            }
+          ]
+        }
+      ],
+      "additionalDirections": []
+    }
+  ],
+  "additionsListed": [
+    {
+      "preparationId": "a1",
+      "skippedRegions": [4],
+      "setups": [
+        {
+          "direction": {
+            "x": 0,
+            "y": 0,
+            "z": 1
+          },
+          "features": [
+            {
+              "regions": [1],
+              "featureType": "face"
+            }
+          ]
+        }
+      ],
+      "additionalDirections": [
+        {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        }
+      ]
+    }
+  ]
+}

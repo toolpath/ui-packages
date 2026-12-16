@@ -1,7 +1,7 @@
 {
   "name": "@toolpath/plan",
-  "version": "1.8.0",
-  "description": "Plan mode for Toolpath: the plan a person states (setups, groups, assigned features, faces done), every edit to it, and the plan Toolpath makes from it. Logic only; views belong in @toolpath/ui",
+  "version": "2.0.0",
+  "description": "Plan mode for Toolpath: the plan a person states (setups on their machines, the features stated in each from the directions it reaches, faces done), every edit to it, and the plan Toolpath makes from it. Logic only; views belong in @toolpath/ui",
   "license": "MIT",
   "engines": {
     "node": ">=20"

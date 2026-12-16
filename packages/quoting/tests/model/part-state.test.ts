@@ -4,6 +4,7 @@ import {
   canEstimateWithoutTimes,
   canRetry,
   initialPipeline,
+  isEditLocked,
   isSignedOff,
   isWaiting,
   modelOf,
@@ -109,6 +110,26 @@ describe('a part’s state', () => {
     expect(modelOf({ kind: 'analyzing' })).toBe('waiting')
     expect(modelOf({ kind: 'planning' })).toBe('ready')
     expect(modelOf({ kind: 'analysis_failed', error: '' })).toBe('failed')
+  })
+
+  it('locks its plan and inputs only while its model is read and nothing is planned', () => {
+    const states: Array<[PartState, boolean]> = [
+      [{ kind: 'inspecting' }, true],
+      [{ kind: 'inspection_failed', error: '' }, false],
+      [{ kind: 'analyzing' }, true],
+      [{ kind: 'analysis_failed', error: '' }, false],
+      // The first plan on its way: its setups are stated against the model read.
+      [{ kind: 'planning' }, false],
+      [{ kind: 'plan_failed', error: '' }, false],
+      [{ kind: 'gone' }, false],
+      [{ kind: 'priced', review: 'new', edited: false }, false],
+      [{ kind: 'updating' }, false],
+      [{ kind: 'update_failed', error: '' }, false],
+    ]
+    for (const [state, locked] of states) {
+      expect(isEditLocked(state, false), state.kind).toBe(locked)
+      expect(isEditLocked(state, true), state.kind).toBe(false)
+    }
   })
 
   it('starts an uploaded part analyzing, and one with no file as nothing to machine', () => {

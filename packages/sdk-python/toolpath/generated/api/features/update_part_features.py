@@ -111,8 +111,8 @@ def sync_detailed(
      Queues detailed machining datasheets for selected features of an analyzed part and returns a job.
     Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets
     with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s
-    `tiltDirections` (experimental) gets none: it is left out of the job, its datasheet stays null, and
-    a request naming only such features is refused (`no_datasheet_features`).
+    `tiltDirections` (experimental) gets one too, measured from its tilt direction, as analysis now
+    measures them.
 
     Args:
         id (str):  Example: 0195f02c-4b4a-7b5d-9b6e-8f139d5e2820.
@@ -149,8 +149,8 @@ def sync(
      Queues detailed machining datasheets for selected features of an analyzed part and returns a job.
     Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets
     with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s
-    `tiltDirections` (experimental) gets none: it is left out of the job, its datasheet stays null, and
-    a request naming only such features is refused (`no_datasheet_features`).
+    `tiltDirections` (experimental) gets one too, measured from its tilt direction, as analysis now
+    measures them.
 
     Args:
         id (str):  Example: 0195f02c-4b4a-7b5d-9b6e-8f139d5e2820.
@@ -182,8 +182,8 @@ async def asyncio_detailed(
      Queues detailed machining datasheets for selected features of an analyzed part and returns a job.
     Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets
     with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s
-    `tiltDirections` (experimental) gets none: it is left out of the job, its datasheet stays null, and
-    a request naming only such features is refused (`no_datasheet_features`).
+    `tiltDirections` (experimental) gets one too, measured from its tilt direction, as analysis now
+    measures them.
 
     Args:
         id (str):  Example: 0195f02c-4b4a-7b5d-9b6e-8f139d5e2820.
@@ -218,8 +218,8 @@ async def asyncio(
      Queues detailed machining datasheets for selected features of an analyzed part and returns a job.
     Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets
     with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s
-    `tiltDirections` (experimental) gets none: it is left out of the job, its datasheet stays null, and
-    a request naming only such features is refused (`no_datasheet_features`).
+    `tiltDirections` (experimental) gets one too, measured from its tilt direction, as analysis now
+    measures them.
 
     Args:
         id (str):  Example: 0195f02c-4b4a-7b5d-9b6e-8f139d5e2820.

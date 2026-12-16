@@ -1,3 +1,5 @@
+import type { ViseGrip, Workholding } from '../draft/constraints'
+
 /*
   Toolpath's plan for a part, as a Plan page reads it: an app parses the Engine's answer at its
   boundary, and the page shows it. Only what the page uses is kept.
@@ -27,6 +29,12 @@ export interface EnginePlanAction {
   idx: number
   toolName: string
   featureTags: Array<string>
+  /**
+   * The direction its tool points from: its setup's, or in a 3+2 setup one of its tilts. Served on
+   * every action from Engine API 1.53 (its setup's on a plan made before); absent on a plan read
+   * before then, whose setups' results are not grouped by direction (`resultsView`).
+   */
+  direction?: PlanDirection | null
 }
 
 export interface EnginePlanSetup {
@@ -36,6 +44,35 @@ export interface EnginePlanSetup {
   /** Features this setup was meant to machine that no pass in it does. */
   unmachined: Array<string>
   actions: Array<EnginePlanAction>
+  /**
+   * The setup of the plan spec sent it was planned from, by its place (`statedSetup`, API 1.53.0):
+   * the draft's setup of that place. Absent for a setup Toolpath added, and on a plan made before.
+   */
+  statedSetup?: number
+  /** How it holds the part, where the Engine says (every setup, from API 1.53.0). */
+  workholding?: Workholding
+  /** How far apart its vise gripped the part, where the Engine says (experimental). */
+  viseGrip?: ViseGrip
+  /**
+   * The name of the machine it was planned on, null for none, where the Engine says (every setup,
+   * from API 1.53.0).
+   */
+  machineName?: string | null
+  /**
+   * The pinch points of its `unmachined` features, as this setup measured them. Absent or empty on
+   * plans made before Toolpath said (Engine API 1.53.0).
+   */
+  pinchPoints?: Array<PlanPinchPoint>
+}
+
+/** Where a feature a setup leaves unmachined is at its tightest, as that setup measured it. */
+export interface PlanPinchPoint {
+  /** One of the setup's `unmachined` tags. */
+  featureTag: string
+  /** In part coordinates, mm. */
+  point: { x: number; y: number; z: number }
+  /** The clearance there, mm: 0 where no cutter fits at all. */
+  diameter: number
 }
 
 /** What a setup was meant to machine and no pass in it does — Engine's `unmachined` — by tag. */

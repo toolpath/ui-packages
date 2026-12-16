@@ -1,21 +1,28 @@
-import { directionIndexOf } from '../model/directions.js'
+import { activeDirectionOf } from '../model/directions.js'
 import type { PartModel } from '../model/types.js'
 import type { RegionHighlight } from './paint.js'
 import { featureTypeRank } from './selection.js'
 import { directionColor } from './theme.js'
 
 /**
- * A stable direction wash, optionally scoped to one candidate direction.
- * Shared faces take the most specific owner, then candidate order and tag.
- * Unknown directions remain unpainted; no invented machining direction.
+ * A stable direction wash, optionally scoped to one direction (`activeDirectionOf`: a candidate,
+ * or past them a tilt direction). Unscoped, it washes the candidate directions alone, as a report
+ * without tilt directions is washed. Shared faces take the most specific owner, then direction
+ * order and tag. Unknown directions remain unpainted; no invented machining direction.
  */
 export function directionHighlights(
   model: PartModel,
   activeDirection: number | null = null,
 ): readonly RegionHighlight[] {
+  const candidates = model.candidateDirections.length
   const features = model.features
-    .map((feature) => ({ feature, index: directionIndexOf(model, feature.machiningDirection) }))
-    .filter(({ index }) => index >= 0 && (activeDirection === null || index === activeDirection))
+    .map((feature) => ({
+      feature,
+      index: activeDirectionOf(model, feature.machiningDirection) ?? -1,
+    }))
+    .filter(({ index }) =>
+      activeDirection === null ? index >= 0 && index < candidates : index === activeDirection,
+    )
     .sort(
       (a, b) =>
         featureTypeRank(a.feature.featureType) - featureTypeRank(b.feature.featureType) ||

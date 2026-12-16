@@ -1,5 +1,5 @@
 import { applyDraftAction, type DraftAction, type DraftFacts } from './actions'
-import type { Constraints, PlanRules } from './constraints'
+import { withFrames, type Constraints, type PlanRules } from './constraints'
 import { sameJson } from './compare'
 import type { Refusal } from './refusals'
 
@@ -59,7 +59,7 @@ export type AppFields<D extends Constraints> = Partial<Omit<D, keyof Constraints
 export type SessionEvent<D extends Constraints> =
   /**
    * A plan action, carried out by `applyDraftAction` on the draft as it is now, with the plan as
-   * saved: every change to the setups, groups, assignments and done faces.
+   * saved: every change to the setups, the features stated in them and the done faces.
    */
   | { type: 'action'; action: DraftAction; coalesce?: string }
   /**
@@ -106,10 +106,10 @@ export interface SessionRules<D extends Constraints> extends PlanRules {
 
 /** Every constraint's key: a key added to `Constraints` and not here fails to compile. */
 const CONSTRAINT_KEYS: Record<keyof Constraints, true> = {
+  mayAddSetups: true,
   setups: true,
   done: true,
   doneKernel: true,
-  additionalDirections: true,
   threads: true,
 }
 
@@ -123,7 +123,13 @@ const fieldsOnly = <D extends Constraints>(change: AppFields<D>): Partial<D> =>
 const EDITS: ReadonlyArray<string> = ['action', 'editFields', 'undo', 'redo', 'discard']
 
 const sameOf = <D extends Constraints>(rules: Pick<SessionRules<D>, 'isSame'>) =>
-  rules.isSame ?? ((a: D, b: D) => a === b || sameJson(a, b))
+  rules.isSame ?? ((a: D, b: D) => a === b || sameJson(framesStored(a), framesStored(b)))
+
+/** A draft with its setups' frames stored (`withFrames`): one stored before frames reads alike. */
+const framesStored = (draft: Constraints): Constraints => ({
+  ...draft,
+  setups: draft.setups.map(withFrames),
+})
 
 /**
  * The default `rebase`: the constraints as edited, and the app's fields edited here; the rest from

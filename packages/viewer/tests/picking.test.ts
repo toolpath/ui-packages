@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import type { PartModel } from '../src/model/types.js'
+import { sameDirection } from '../src/model/directions.js'
 import { buildPick, focusForPick, viewDirection } from '../src/render/picking.js'
 import { cubeModel } from './fixtures.js'
 
@@ -120,6 +121,18 @@ describe('buildPick', () => {
         modifiers: { alt: false, ctrl: false, meta: true, shift: false, secondary: false },
       }).modifiers.meta,
     ).toBe(true)
+  })
+
+  it('scopes to a tilt direction, numbered past the candidates', () => {
+    const model = cubeModel()
+    const [pz, nz, a, b] = model.candidateDirections
+    const tilted = { ...model, candidateDirections: [pz!, nz!], tiltDirections: [a!, b!] }
+    const fromA = tilted.features.filter((feature) => sameDirection(feature.machiningDirection, a!))
+    const region = fromA[0]!.regionIdxs[0]!
+    const pick = pickOn(tilted, region, { activeDirection: 2 })
+
+    expect(pick.ranked.length).toBeGreaterThan(0)
+    expect(pick.ranked.every((tag) => fromA.some((feature) => feature.tag === tag))).toBe(true)
   })
 
   it('names the direction the two ±Z faces are cut from', () => {

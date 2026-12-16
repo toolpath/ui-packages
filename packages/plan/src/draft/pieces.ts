@@ -1,4 +1,5 @@
-import { placedGroups, type DraftSetup, type PlanRules } from './constraints'
+import type { PlanDirection } from '../results/plan'
+import type { PlanRules } from './constraints'
 
 /*
   What's left of a feature that loses some of its regions, cut into features Toolpath can read.
@@ -10,8 +11,8 @@ import { placedGroups, type DraftSetup, type PlanRules } from './constraints'
   own, and a rest that reads as nothing whole is read run by run.
 */
 
-/** What's left of a feature in a group, cut into the regions of each feature it becomes. */
-export type Cut = (groupId: string, regions: ReadonlyArray<number>) => Array<Array<number>>
+/** What's left of a feature cut from a direction, cut into the regions of each feature it becomes. */
+export type Cut = (direction: PlanDirection, regions: ReadonlyArray<number>) => Array<Array<number>>
 
 const ascending = (regions: Iterable<number>): Array<number> =>
   [...new Set(regions)].sort((a, b) => a - b)
@@ -68,21 +69,17 @@ export const piecesOf = (
 }
 
 /**
- * How what's left of a feature is cut in `setups` (`piecesOf`), by the readings from its group's
- * direction and the regions that touch, as `rules` give them; undefined where they give neither,
- * and what's left stays one feature.
+ * How what's left of a feature is cut (`piecesOf`), by the readings from the direction it is cut
+ * from and the regions that touch, as `rules` give them; undefined where they give neither, and
+ * what's left stays one feature.
  */
 export const leftoverCut = (
-  setups: ReadonlyArray<DraftSetup>,
   rules: Pick<PlanRules, 'readingsFrom' | 'touching'>,
 ): Cut | undefined => {
   const { readingsFrom, touching } = rules
   if (!readingsFrom && !touching) {
     return undefined
   }
-  const directions = new Map(placedGroups(setups).map((each) => [each.group.id, each.direction]))
-  return (groupId, regions) => {
-    const direction = directions.get(groupId)
-    return piecesOf(regions, direction && readingsFrom ? readingsFrom(direction) : [], touching)
-  }
+  return (direction, regions) =>
+    piecesOf(regions, readingsFrom ? readingsFrom(direction) : [], touching)
 }

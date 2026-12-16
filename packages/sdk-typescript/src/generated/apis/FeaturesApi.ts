@@ -10,6 +10,21 @@
 
 import * as runtime from '../runtime.js'
 import {
+  type MeasureFeaturesRequest,
+  MeasureFeaturesRequestFromJSON,
+  MeasureFeaturesRequestToJSON,
+} from '../models/MeasureFeaturesRequest.js'
+import {
+  type MeasureFeaturesResponse,
+  MeasureFeaturesResponseFromJSON,
+  MeasureFeaturesResponseToJSON,
+} from '../models/MeasureFeaturesResponse.js'
+import {
+  type MeasuredFeaturesResponse,
+  MeasuredFeaturesResponseFromJSON,
+  MeasuredFeaturesResponseToJSON,
+} from '../models/MeasuredFeaturesResponse.js'
+import {
   type PartFeaturesResponse,
   PartFeaturesResponseFromJSON,
   PartFeaturesResponseToJSON,
@@ -30,10 +45,23 @@ import {
   UpdatePartFeaturesResponseToJSON,
 } from '../models/UpdatePartFeaturesResponse.js'
 
+export interface GetMeasuredFeaturesRequest {
+  id: string
+  ids?: string
+  tags?: string
+  include?: string
+}
+
 export interface GetPartFeaturesRequest {
   id: string
   ids: string
   include?: string
+}
+
+export interface MeasureFeaturesOperationRequest {
+  id: string
+  idempotencyKey?: string
+  measureFeaturesRequest?: MeasureFeaturesRequest
 }
 
 export interface UpdatePartFeaturesOperationRequest {
@@ -45,6 +73,83 @@ export interface UpdatePartFeaturesOperationRequest {
  *
  */
 export class FeaturesApi extends runtime.BaseAPI {
+  /**
+   * Creates request options for getMeasuredFeatures without sending the request
+   */
+  async getMeasuredFeaturesRequestOpts(
+    requestParameters: GetMeasuredFeaturesRequest,
+  ): Promise<runtime.RequestOpts> {
+    if (requestParameters['id'] == null) {
+      throw new runtime.RequiredError(
+        'id',
+        'Required parameter "id" was null or undefined when calling getMeasuredFeatures().',
+      )
+    }
+
+    const queryParameters: any = {}
+
+    if (requestParameters['ids'] != null) {
+      queryParameters['ids'] = requestParameters['ids']
+    }
+
+    if (requestParameters['tags'] != null) {
+      queryParameters['tags'] = requestParameters['tags']
+    }
+
+    if (requestParameters['include'] != null) {
+      queryParameters['include'] = requestParameters['include']
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {}
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken
+      const tokenString = await token('ApiKeyAuth', [])
+
+      if (tokenString) {
+        headerParameters['Authorization'] = `Bearer ${tokenString}`
+      }
+    }
+
+    let urlPath = `/v1/parts/{id}/measured-features`
+    urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])))
+
+    return {
+      path: urlPath,
+      method: 'GET',
+      headers: headerParameters,
+      query: queryParameters,
+    }
+  }
+
+  /**
+   * Returns measured features of the part, by the ids **Measure features** (`POST /v1/parts/{id}/measured-features`) answered, or by the feature tags a plan names: each with where its measuring stands, its tag, and its datasheet or why it has none. A plan measures the features it names that the part does not list, so each such tag is found here once its plan succeeds. Pass `include=contours` for each feature’s plan-view outline as well.  **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   * Get measured features
+   */
+  async getMeasuredFeaturesRaw(
+    requestParameters: GetMeasuredFeaturesRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<MeasuredFeaturesResponse>> {
+    const requestOptions = await this.getMeasuredFeaturesRequestOpts(requestParameters)
+    const response = await this.request(requestOptions, initOverrides)
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      MeasuredFeaturesResponseFromJSON(jsonValue),
+    )
+  }
+
+  /**
+   * Returns measured features of the part, by the ids **Measure features** (`POST /v1/parts/{id}/measured-features`) answered, or by the feature tags a plan names: each with where its measuring stands, its tag, and its datasheet or why it has none. A plan measures the features it names that the part does not list, so each such tag is found here once its plan succeeds. Pass `include=contours` for each feature’s plan-view outline as well.  **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   * Get measured features
+   */
+  async getMeasuredFeatures(
+    requestParameters: GetMeasuredFeaturesRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<MeasuredFeaturesResponse> {
+    const response = await this.getMeasuredFeaturesRaw(requestParameters, initOverrides)
+    return await response.value()
+  }
+
   /**
    * Creates request options for getPartFeatures without sending the request
    */
@@ -126,6 +231,78 @@ export class FeaturesApi extends runtime.BaseAPI {
   }
 
   /**
+   * Creates request options for measureFeatures without sending the request
+   */
+  async measureFeaturesRequestOpts(
+    requestParameters: MeasureFeaturesOperationRequest,
+  ): Promise<runtime.RequestOpts> {
+    if (requestParameters['id'] == null) {
+      throw new runtime.RequiredError(
+        'id',
+        'Required parameter "id" was null or undefined when calling measureFeatures().',
+      )
+    }
+
+    const queryParameters: any = {}
+
+    const headerParameters: runtime.HTTPHeaders = {}
+
+    headerParameters['Content-Type'] = 'application/json'
+
+    if (requestParameters['idempotencyKey'] != null) {
+      headerParameters['Idempotency-Key'] = String(requestParameters['idempotencyKey'])
+    }
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken
+      const tokenString = await token('ApiKeyAuth', [])
+
+      if (tokenString) {
+        headerParameters['Authorization'] = `Bearer ${tokenString}`
+      }
+    }
+
+    let urlPath = `/v1/parts/{id}/measured-features`
+    urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])))
+
+    return {
+      path: urlPath,
+      method: 'POST',
+      headers: headerParameters,
+      query: queryParameters,
+      body: MeasureFeaturesRequestToJSON(requestParameters['measureFeaturesRequest']),
+    }
+  }
+
+  /**
+   * Queues detailed machining datasheets for features stated by their direction, regions and, optionally, type, which the part need not list: features of your own, read as the kernel reads them. Answers one measured feature per feature stated, in order; read them with **Get measured features** (`GET /v1/parts/{id}/measured-features`). A feature stated before is the same measured feature: one already measured or refused, or being measured by a job still queued or running, is answered as it is, and a request of only such features queues nothing and is not metered (`jobId` null). A refusal that says nothing about the feature is not kept: one refused as `PreparationMismatch`, or as `Unresolved` with the code `fallback_budget_spent`, is measured again when stated again. Where a job is queued, wait for it with **Stream job updates** (`GET /v1/jobs/{id}/events`). A metered request counts as one DFM use, whatever its number of features. A request repeated with its Idempotency-Key answers its first job, however the part or its features have changed since.  **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   * Measure features
+   */
+  async measureFeaturesRaw(
+    requestParameters: MeasureFeaturesOperationRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<MeasureFeaturesResponse>> {
+    const requestOptions = await this.measureFeaturesRequestOpts(requestParameters)
+    const response = await this.request(requestOptions, initOverrides)
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      MeasureFeaturesResponseFromJSON(jsonValue),
+    )
+  }
+
+  /**
+   * Queues detailed machining datasheets for features stated by their direction, regions and, optionally, type, which the part need not list: features of your own, read as the kernel reads them. Answers one measured feature per feature stated, in order; read them with **Get measured features** (`GET /v1/parts/{id}/measured-features`). A feature stated before is the same measured feature: one already measured or refused, or being measured by a job still queued or running, is answered as it is, and a request of only such features queues nothing and is not metered (`jobId` null). A refusal that says nothing about the feature is not kept: one refused as `PreparationMismatch`, or as `Unresolved` with the code `fallback_budget_spent`, is measured again when stated again. Where a job is queued, wait for it with **Stream job updates** (`GET /v1/jobs/{id}/events`). A metered request counts as one DFM use, whatever its number of features. A request repeated with its Idempotency-Key answers its first job, however the part or its features have changed since.  **Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.
+   * Measure features
+   */
+  async measureFeatures(
+    requestParameters: MeasureFeaturesOperationRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<MeasureFeaturesResponse> {
+    const response = await this.measureFeaturesRaw(requestParameters, initOverrides)
+    return await response.value()
+  }
+
+  /**
    * Creates request options for updatePartFeatures without sending the request
    */
   async updatePartFeaturesRequestOpts(
@@ -166,7 +343,7 @@ export class FeaturesApi extends runtime.BaseAPI {
   }
 
   /**
-   * Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s `tiltDirections` (experimental) gets none: it is left out of the job, its datasheet stays null, and a request naming only such features is refused (`no_datasheet_features`).
+   * Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s `tiltDirections` (experimental) gets one too, measured from its tilt direction, as analysis now measures them.
    * Analyze part features
    */
   async updatePartFeaturesRaw(
@@ -182,7 +359,7 @@ export class FeaturesApi extends runtime.BaseAPI {
   }
 
   /**
-   * Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s `tiltDirections` (experimental) gets none: it is left out of the job, its datasheet stays null, and a request naming only such features is refused (`no_datasheet_features`).
+   * Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s `tiltDirections` (experimental) gets one too, measured from its tilt direction, as analysis now measures them.
    * Analyze part features
    */
   async updatePartFeatures(

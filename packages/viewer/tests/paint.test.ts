@@ -144,6 +144,18 @@ describe('applyHighlightLayers — the order is the specification', () => {
     expect(part.regionPaint(face.region)?.weight).toBeCloseTo(CANDIDATE_WEIGHT, 2)
   })
 
+  it('paints a tilt direction’s candidate by its index past the candidates', async () => {
+    const { model, part } = await loadCube()
+    const bottom = faceOn(model, -1)
+    const [pz, nz] = model.candidateDirections
+    // −Z read as a tilt direction: its index is past the one candidate, +Z.
+    const tilted: PartModel = { ...model, candidateDirections: [pz!], tiltDirections: [nz!] }
+
+    applyHighlightLayers({ ...part, model: tilted }, { candidates: [bottom.tag] }, DEFAULT_THEME)
+
+    expect(part.regionPaint(bottom.region)?.color).toBe(quantized(part, directionColor(1)))
+  })
+
   it('defaults a consumer layer to a wash the two pointer layers stay legible over', async () => {
     const { model, part } = await loadCube()
     const face = faceOn(model, 1)

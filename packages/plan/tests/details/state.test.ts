@@ -28,24 +28,24 @@ describe('stateOf', () => {
   }
   const regionsOf = (tag: string) => regions[tag] ?? []
   const reading = (
-    groups: Array<PlanSetupView>,
+    views: Array<PlanSetupView>,
     kinds: Record<number, CoverageKind> = {},
-  ): PlanReading => ({ groups, kindOf: (region) => kinds[region] ?? 'open' })
+  ): PlanReading => ({ views, kindOf: (region) => kinds[region] ?? 'open' })
 
-  it('reads a feature’s kind, and the groups it is assigned in', () => {
-    expect(stateOf('c', reading([view('g1')]), regionsOf)).toEqual({ kind: 'open', groups: [] })
+  it('reads a feature’s kind, and the setups and frames it is assigned in', () => {
+    expect(stateOf('c', reading([view('g1')]), regionsOf)).toEqual({ kind: 'open', places: [] })
     expect(stateOf('c', reading([view('g1')], { 3: 'done' }), regionsOf)).toEqual({
       kind: 'done',
-      groups: [],
+      places: [],
     })
     expect(
       stateOf('c', reading([view('g1'), view('g2', ['c'])], { 3: 'assigned' }), regionsOf),
-    ).toEqual({ kind: 'assigned', groups: [ref('g2')] })
+    ).toEqual({ kind: 'assigned', places: [ref('g2')] })
   })
 
   it('reads the same faces read another way as assigned where those are', () => {
     const plan = reading([view('g1'), view('g2', ['b'])], { 1: 'assigned', 2: 'assigned' })
-    expect(stateOf('a', plan, regionsOf)).toEqual({ kind: 'assigned', groups: [ref('g2')] })
+    expect(stateOf('a', plan, regionsOf)).toEqual({ kind: 'assigned', places: [ref('g2')] })
   })
 
   it('reads a feature inside another as part of it, with every group that holds it', () => {
@@ -55,19 +55,19 @@ describe('stateOf', () => {
     expect(stateOf('floor', plan, regionsOf)).toEqual({
       kind: 'partOf',
       whole: { tag: 'pocket', label: 'POCKET' },
-      groups: [ref('g2'), ref('g3')],
+      places: [ref('g2'), ref('g3')],
     })
   })
 
   it('names no group for faces only shared with a row there, where they are open', () => {
     // w, in Group 2, shares only face 2 of a's.
     const plan = reading([view('g1'), view('g2', ['w'])])
-    expect(stateOf('a', plan, regionsOf)).toEqual({ kind: 'open', groups: [] })
+    expect(stateOf('a', plan, regionsOf)).toEqual({ kind: 'open', places: [] })
   })
 
-  it('names the groups sharing a face, where the faces are assigned', () => {
+  it('names the setups and frames sharing a face, where the faces are assigned', () => {
     const plan = reading([view('g1'), view('g2', ['w'])], { 2: 'assigned' })
-    expect(stateOf('a', plan, regionsOf)).toEqual({ kind: 'assigned', groups: [ref('g2')] })
+    expect(stateOf('a', plan, regionsOf)).toEqual({ kind: 'assigned', places: [ref('g2')] })
   })
 })
 
@@ -85,10 +85,10 @@ describe('readingOf', () => {
         notMachined: [],
       },
     }
-    const groups: Array<PlanSetupView> = []
-    const plan = readingOf(groups, coverage)
+    const views: Array<PlanSetupView> = []
+    const plan = readingOf(views, coverage)
     expect([1, 2, 3].map(plan.kindOf)).toEqual(['assigned', 'done', 'open'])
-    expect(plan.groups).toBe(groups)
-    expect(readingOf(groups, null).kindOf(1)).toBe('open')
+    expect(plan.views).toBe(views)
+    expect(readingOf(views, null).kindOf(1)).toBe('open')
   })
 })

@@ -11,7 +11,7 @@ export type ApplyRefusal =
   | 'not_in_plan'
   /** Saved from an older copy — a retry, another tab — it would write over what was saved since. */
   | 'stale'
-  /** The stock can't be sent with these folders: the reason, about the stock. */
+  /** The stock can't be sent with these setups: the reason, about the stock. */
   | { refused: 'unsendable_stock'; message: string; field: 'stock' }
 
 /** What `applyRefusal` reads, under the revision's hold. */
@@ -31,7 +31,7 @@ export interface ApplyFacts {
 
 /**
  * Why Apply can't save the plan, or null when it can. Its plan is sent once applied, so a stock
- * that can't be sent with these folders — a fixed box with no first folder, or one facing off the
+ * that can't be sent with these setups — a fixed box with no first setup, or one facing off the
  * axes (`stockRequest`) — is refused here, not later at Toolpath.
  */
 export const applyRefusal = (facts: ApplyFacts): ApplyRefusal | null => {

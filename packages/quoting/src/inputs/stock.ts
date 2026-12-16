@@ -1,4 +1,4 @@
-import { sameJson, type PlanDirection } from '@toolpath/plan'
+import { type DraftSetup, sameJson, type PlanDirection } from '@toolpath/plan'
 
 import { formatLength, type Units } from '../units/units'
 
@@ -231,7 +231,7 @@ const fixedBoxSizeProblem = (dims: unknown): string | null => {
     return 'Give the fixed box positive X, Y and Z dimensions.'
   }
   // Entered in the part's axes: which side runs along the cutting direction is the first
-  // folder's to say (`stockRequest`), so here it need only fit the envelope some way round.
+  // first setup's to say (`stockRequest`), so here it need only fit the envelope some way round.
   if (outsideEnvelope([dims.x as number, dims.y as number, dims.z as number])) {
     return 'The box must fit within 80 × 50 × 30 in in some order.'
   }
@@ -308,7 +308,7 @@ export const materialFreeRegions = (
   `offsetFromTop` puts the box's top `positionOffset` beyond the part's face toward the direction,
   `offsetFromBottom` its bottom `positionOffset` beyond the face away from it, and `modelCentered`
   centres it on the part. So the box is turned into that frame as it is sent (`stockRequest`), which
-  needs a first folder facing along X, Y or Z: with none, Toolpath picks its own first setup, and
+  needs a first setup facing along X, Y or Z: with none, Toolpath picks its own first setup, and
   the box's frame is not known here.
 */
 
@@ -319,10 +319,10 @@ const AXIS_TOLERANCE = 1e-6
 /** How far past a side a figure may read and still be within it, mm. */
 const FIT_TOLERANCE_MM = 1e-6
 
-export const NO_FIRST_FOLDER = 'Add a folder first: a fixed box is measured from the first setup.'
-export const TILTED_FIRST_FOLDER = 'A fixed box needs a first folder facing along X, Y or Z.'
+export const NO_FIRST_SETUP = 'Add a setup first: a fixed box is measured from the first setup.'
+export const TILTED_FIRST_SETUP = 'A fixed box needs a first setup facing along X, Y or Z.'
 export const BOX_ENVELOPE =
-  'The box must fit 80 × 50 in across the first folder’s direction and 30 in along it.'
+  'The box must fit 80 × 50 in across the first setup’s direction and 30 in along it.'
 /** What Apply says while the fixed box does not fit. */
 const FIX_STOCK_FIRST = 'Fix the stock first'
 
@@ -333,9 +333,17 @@ export const axisAlong = (direction: PlanDirection): { axis: ModelAxis; sign: 1 
   return axis ? { axis, sign: direction[axis] > 0 ? 1 : -1 } : null
 }
 
-/** The first folder's axis a fixed box is measured along, or why there is none. */
+/**
+ * The direction a fixed box is measured along: the direction the draft's first setup is held in —
+ * Toolpath places the stock on its first stated setup. Null with no setup: Toolpath plans freely,
+ * from a direction of its own choosing.
+ */
+export const firstSetupDirection = (setups: ReadonlyArray<DraftSetup>): PlanDirection | null =>
+  setups[0]?.direction ?? null
+
+/** The first setup's axis a fixed box is measured along, or why there is none. */
 const boxFrameOf = (first: PlanDirection | null) =>
-  first === null ? NO_FIRST_FOLDER : (axisAlong(first) ?? TILTED_FIRST_FOLDER)
+  first === null ? NO_FIRST_SETUP : (axisAlong(first) ?? TILTED_FIRST_SETUP)
 
 /** The two model axes across `axis`, in model order. */
 const across = (axis: ModelAxis): [ModelAxis, ModelAxis] =>
@@ -344,7 +352,7 @@ const across = (axis: ModelAxis): [ModelAxis, ModelAxis] =>
 /**
  * The stock as Toolpath is sent it, for a plan whose first stated setup faces `first` (null with
  * none stated): any stock but a fixed box as it is; a fixed box turned into that setup's frame, or
- * why it can't be — no first folder, one facing off the axes, or a box too thick along it.
+ * why it can't be — no first setup, one facing off the axes, or a box too thick along it.
  */
 export const stockRequest = (
   stock: StockOption,
@@ -564,7 +572,7 @@ const placeCylinder = (
 
 /**
  * Where Toolpath builds a fixed box around the part, in model coordinates, by the frame reading
- * above — or null without a first folder facing along an axis. Its two sides across the direction
+ * above — or null without a first setup facing along an axis. Its two sides across the direction
  * are laid longer along the part's longer side (the worker sends them so, tp-kernel loads them so);
  * `turned`: the other way round from how they were entered.
  */
@@ -679,7 +687,7 @@ export type FixedBoxCheck =
   | { note: string }
 
 /**
- * A fixed box against the first folder and the part, as Apply would send it: why it can't be sent
+ * A fixed box against the first setup and the part, as Apply would send it: why it can't be sent
  * (`stockRequest`), else how far the part stands outside it — the most along any one axis — else
  * that Toolpath turns it. Null for any other stock, or a box with nothing to say. The part's size is
  * its model box (`length`, `width` and `height` along X, Y and Z); unknown, the fit is not checked.
@@ -742,6 +750,6 @@ const furthestOutside = (
 const turnedBox = (box: { turned: boolean }): FixedBoxCheck | null =>
   box.turned
     ? {
-        note: 'Toolpath turns the box a quarter turn about the first folder’s direction, to lay its longer side along the part’s.',
+        note: 'Toolpath turns the box a quarter turn about the first setup’s direction, to lay its longer side along the part’s.',
       }
     : null

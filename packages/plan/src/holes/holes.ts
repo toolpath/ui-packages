@@ -250,7 +250,7 @@ export interface PlacedHole {
   regions: ReadonlyArray<number>
   hole: HoleShape
   /**
-   * Where it is, as a key: the folder it is pinned in, Toolpath's setup, ignored, left to Toolpath.
+   * Where it is, as a key: the frame it is pinned in, Toolpath's setup, ignored, left to Toolpath.
    * Identical holes in two places are two groups.
    */
   place: string

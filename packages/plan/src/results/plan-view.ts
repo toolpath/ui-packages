@@ -15,7 +15,7 @@ import type { HoleShape } from '../holes/holes'
 /*
   Toolpath's plan in the kernel's own shape (`planView`): setups in machining order, each machined
   from one direction or, for a 3+2 setup, several, each direction taking its features. Its rows and
-  group views are the ones the constraints' tree (`draftView`) lists too.
+  setup views are the ones the constraints' tree (`draftView`) lists too.
 */
 
 /** One feature a direction takes: its tag, and its type and label from the part's analysis. */
@@ -53,25 +53,26 @@ export interface PlanOrientationView {
 }
 
 /**
- * A group as the tree shows it — a setup at the top, the groups inside it below. Its one
- * orientation is the direction it is cut from and the rows in it.
+ * A setup or frame as the tree shows it — a setup at the top, a 3+2 setup's frames below. Each
+ * lists its own orientations: a frame its one, the direction it is cut from and the rows in it; a 3
+ * axis setup its own direction and rows; a 3+2 setup none, its frames holding them; a setup of
+ * Toolpath's each direction it is machined from.
  */
 export interface PlanSetupView {
   id: string
   name: string
-  /** A setup's hold: `3 axis` from one direction, `3+1` / `3+2` turning the part to tilts. */
-  process: '3axis' | '3+1' | '3+2'
+  /** A setup's hold: `3axis` from one direction, `3+2` tilting to others. */
+  process: '3axis' | '3+2'
   orientations: Array<PlanOrientationView>
   /** 0 for a setup. */
   depth: number
-  /** The setup it is in (itself for a setup), and the group it is in, if any. */
+  /** The setup it is in (itself for a setup), and its setup's id for a frame. */
   setupId: string
   parentId: string | null
-  /** A tilt of its own inside an indexed setup. */
-  orientation: boolean
-  /** Whether it faces its own direction — a setup or orientation — rather than following. */
+  /** Whether it is a frame of a setup. */
   isFrame: boolean
-  groups: Array<PlanSetupView>
+  /** A 3+2 setup's frames; none for a frame, or any other setup. */
+  frames: Array<PlanSetupView>
 }
 
 /** A setup of Toolpath's plan, as `planView` lays it out: its rows, and what it left uncut. */
@@ -87,22 +88,18 @@ export interface PlannedSetupView extends PlanSetupView {
 }
 
 /**
- * What a flat plan's setup is given of a group view's place: at the top, with no groups inside.
+ * What a flat plan's setup is given of a setup view's place: at the top, with no frames inside.
  */
-type Placement = Pick<
-  PlanSetupView,
-  'depth' | 'setupId' | 'parentId' | 'orientation' | 'isFrame' | 'groups'
->
+type Placement = Pick<PlanSetupView, 'depth' | 'setupId' | 'parentId' | 'isFrame' | 'frames'>
 
-/** A group view with the shape a flat plan's setup has: no groups inside, at the top. */
+/** A setup view with the shape a flat plan's setup has: no frames inside, at the top. */
 const flatView = <T extends Omit<PlanSetupView, keyof Placement>>(view: T): T & Placement => ({
   ...view,
   depth: 0,
   setupId: view.id,
   parentId: null,
-  orientation: false,
-  isFrame: true,
-  groups: [],
+  isFrame: false,
+  frames: [],
 })
 
 /**

@@ -343,6 +343,21 @@ describe('normalizePartReport — open sets and non-fatal data', () => {
     expect(model.candidateDirections[1]).toEqual(tilted)
   })
 
+  it('reads tilt directions, and none from a report that has none', () => {
+    const tilted = { x: 0.5878, y: 0, z: 0.809 }
+
+    expect(normalizePartReport(demo()).tiltDirections).toEqual([])
+    expect(
+      normalizePartReport(withOverride(demo(), { tiltDirections: null })).tiltDirections,
+    ).toEqual([])
+    expect(
+      normalizePartReport(withOverride(demo(), { tiltDirections: [tilted] })).tiltDirections,
+    ).toEqual([tilted])
+    expect(() => normalizePartReport(withOverride(demo(), { tiltDirections: [{ x: 1 }] }))).toThrow(
+      PartReportFormatError,
+    )
+  })
+
   it('reads a feature axis, and treats an absent one as normal', () => {
     const report = withOverride(demo(), {
       features: [

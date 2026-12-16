@@ -1,5 +1,17 @@
 # @toolpath/viewer
 
+## 3.17.0
+
+### Minor Changes
+
+- dd71004: A part's tilt directions (the Engine's experimental `tiltDirections`): the directions a machine that tilts its tool would tilt to, whose features a report read for a `maxTiltDeg` also lists.
+
+  - `normalizePartReport` reads them into `PartModel.tiltDirections` (optional; empty for a report without them).
+  - A direction's index (`activeDirection`) counts the `candidateDirections` first, then the `tiltDirections` past them: `activeDirectionOf(model, direction)` gives it, and `directionAt(model, index)` the direction an index names.
+  - `groupByDirection` now returns, after the candidate groups, one group per tilt direction with features, marked `tilt: true`, its `index` at or past `candidateDirections.length`. Before, those features went to the `index: -1` group. A report without tilt directions groups as before.
+  - `activeDirection` (`<PartMesh>`, `<ExplodedPart>`, `buildPick`) and `directionHighlights` may name a tilt direction by that index: picks are scoped to it, and the wash scoped to it paints its features. Unscoped, `directionHighlights` still washes the candidate directions alone. A candidate in the paint layers (`candidates`) that is a tilt direction's feature is painted in its index's colour rather than the hover colour.
+  - Consumers whose models have no `tiltDirections` see no change.
+
 ## 3.16.0
 
 ### Minor Changes

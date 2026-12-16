@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REGION_PLAN_REFUSALS } from '../../src/inputs/plan-failure'
+import { isPermanentPlanFailure, REGION_PLAN_REFUSALS } from '../../src/inputs/plan-failure'
 import {
   baselineFacts,
   baselineFingerprint,
@@ -94,6 +94,20 @@ describe('the run the inputs need', () => {
     const error = REGION_PLAN_REFUSALS.notAnalyzedByRegion
     expect(runDecision(facts({ pipeline: 'plan_failed', error }))).toBe('reanalyze')
     expect(runDecision(facts({ pipeline: 'plan_failed', error, tryAgain: false }))).toBe('wait')
+  })
+
+  it('sends a plan refused before sending, for its setups’ machines, again when a person asks', () => {
+    for (const error of [
+      REGION_PLAN_REFUSALS.setupBeyondTilt,
+      REGION_PLAN_REFUSALS.setupMachineNoTilt,
+      REGION_PLAN_REFUSALS.directionTwice,
+    ]) {
+      // A machine fixed since: the part's inputs, and so its fingerprint, are as they were.
+      expect(isPermanentPlanFailure(error)).toBe(false)
+      expect(runDecision(facts({ pipeline: 'plan_failed', error }))).toBe('start')
+      expect(runDecision(facts({ pipeline: 'plan_failed', error, tryAgain: false }))).toBe('wait')
+    }
+    expect(isPermanentPlanFailure(REGION_PLAN_REFUSALS.setupMachineGone)).toBe(true)
   })
 
   it('sends again after a run of them that failed, when a person asks: failed is not pending', () => {

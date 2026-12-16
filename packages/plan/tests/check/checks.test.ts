@@ -8,16 +8,14 @@ import {
   type CheckContext,
   type CheckedDraft,
 } from '../../src/check/checks'
+import { setup3, tag, tilting } from '../draft/build'
 
 const up = { x: 0, y: 0, z: 1 }
 const down = { x: 0, y: 0, z: -1 }
 const side = { x: 1, y: 0, z: 0 }
 
 const draft = (overrides: Partial<CheckedDraft> = {}): CheckedDraft => ({
-  setups: [
-    { id: 'a', name: 'Top', direction: up, features: [], groups: [] },
-    { id: 'b', name: 'Bottom', direction: down, features: [], groups: [] },
-  ],
+  setups: [setup3('a', up, [], { name: 'Top' }), setup3('b', down, [], { name: 'Bottom' })],
   kernelVersion: '0.17.0',
   ...overrides,
 })
@@ -39,7 +37,7 @@ const context: CheckContext = {
 const severities = (checks: ReturnType<typeof planChecks>) => checks.map((check) => check.severity)
 
 describe('planChecks', () => {
-  it('has nothing to say about groups facing analyzed directions with nothing assigned', () => {
+  it('has nothing to say about setups held in analyzed directions with nothing assigned', () => {
     expect(planChecks(draft(), context)).toEqual([])
   })
 
@@ -47,8 +45,8 @@ describe('planChecks', () => {
     const checks = planChecks(
       draft({
         setups: [
-          { id: 'a', name: 'Top', direction: up, features: [], groups: [] },
-          { id: 'b', name: 'Bottom', direction: down, features: ['prof', 'gone'], groups: [] },
+          setup3('a', up, [], { name: 'Top' }),
+          setup3('b', down, ['prof', 'gone'], { name: 'Bottom' }),
         ],
       }),
       context,
@@ -57,7 +55,7 @@ describe('planChecks', () => {
       {
         kind: 'unknownFeature',
         severity: 'blocking',
-        group: { id: 'b', name: 'Bottom' },
+        setup: { id: 'b', name: 'Bottom' },
         tag: 'gone',
       },
     ])
@@ -66,28 +64,25 @@ describe('planChecks', () => {
   it('has nothing to say about setups the person put in order', () => {
     const checks = planChecks(
       draft({
-        setups: [
-          { id: 'c', name: 'Side', direction: side, features: [], groups: [] },
-          { id: 'a', name: 'Top', direction: up, features: [], groups: [] },
-        ],
+        setups: [setup3('c', side, [], { name: 'Side' }), setup3('a', up, [], { name: 'Top' })],
       }),
       context,
     )
     expect(checks).toEqual([])
   })
 
-  it('holds a group facing a direction not analyzed, and warns while it is analyzed', () => {
+  it('holds a setup held in a direction not analyzed, and warns while it is analyzed', () => {
     const facing = (direction: typeof up) =>
       draft({
         setups: [
-          { id: 'a', name: 'Top', direction: up, features: [], groups: [] },
-          { id: 'd', name: 'Back', direction, features: [], groups: [] },
+          setup3('a', up, [], { name: 'Top' }),
+          setup3('d', direction, [], { name: 'Back' }),
         ],
       })
     const withSeverity = (severity: string) => (checks: ReturnType<typeof planChecks>) =>
       checks
         .filter((check) => check.severity === severity)
-        .map((check) => (check.kind === 'notAnalyzed' ? [check.group.name, check.analysis] : []))
+        .map((check) => (check.kind === 'notAnalyzed' ? [check.setup.name, check.analysis] : []))
     const blocking = withSeverity('blocking')
     const warning = withSeverity('warning')
 
@@ -108,10 +103,25 @@ describe('planChecks', () => {
     expect(blocking(planChecks(facing(back), analyzed))).toEqual([])
   })
 
+  it('checks each direction a setup states features from, its tilts too', () => {
+    const turned = draft({
+      setups: [tilting('t', up, [tag('pock', back), tag('prof', back)], { name: 'T' })],
+    })
+    expect(planChecks(turned, context)).toEqual([
+      {
+        kind: 'notAnalyzed',
+        severity: 'blocking',
+        setup: { id: 't', name: 'T' },
+        direction: back,
+        analysis: 'unanalyzed',
+      },
+    ])
+  })
+
   it('warns that assignments may be stale after Toolpath is updated', () => {
     const checks = planChecks(
       draft({
-        setups: [{ id: 'a', name: 'Top', direction: up, features: ['pock'], groups: [] }],
+        setups: [setup3('a', up, ['pock'], { name: 'Top' })],
         kernelVersion: '0.15.0',
       }),
       context,
@@ -120,12 +130,12 @@ describe('planChecks', () => {
     expect(severities(checks)).toEqual(['warning'])
   })
 
-  it('blocks a feature assigned in a group cut from another direction', () => {
+  it('blocks a feature stated from another direction than it is read from', () => {
     const checks = planChecks(
       draft({
         setups: [
-          { id: 'a', name: 'Top', direction: up, features: [], groups: [] },
-          { id: 'c', name: 'Side', direction: side, features: ['pock'], groups: [] },
+          setup3('a', up, [], { name: 'Top' }),
+          setup3('c', side, ['pock'], { name: 'Side' }),
         ],
       }),
       {
@@ -137,15 +147,24 @@ describe('planChecks', () => {
       {
         kind: 'otherWay',
         severity: 'blocking',
-        group: { id: 'c', name: 'Side' },
+        setup: { id: 'c', name: 'Side' },
         feature: { tag: 'pock', label: 'Pocket · 00pock' },
       },
     ])
+    // In a 3+2 setup, a feature is read from the direction it is stated from.
+    const turned = draft({ setups: [tilting('t', side, [tag('pock', up), 'prof'], { name: 'T' })] })
+    const read = {
+      ...context,
+      feature: (each: string) => (features[each] ? { ...features[each]!, direction: up } : null),
+    }
+    expect(
+      planChecks(turned, read).map((check) => check.kind === 'otherWay' && check.feature.tag),
+    ).toEqual(['prof'])
   })
 })
 
 describe('describeClause', () => {
-  it('names the setup by its group and the feature by its label', () => {
+  it('names the setup by its name and the feature by its label', () => {
     expect(
       describeClause(
         'setup 1, orientation 0: profile FeatureTag(00000000000000ab) is planned in the first setup only',
@@ -170,6 +189,21 @@ describe('describeClause', () => {
     ).toEqual({ kind: 'notOffered', text: 'Top: feature Pocket' })
   })
 
+  it('counts a 3+2 setup once for each direction a setup plan states it in, once in a plan spec', () => {
+    const tilted = {
+      setups: [
+        tilting('a', up, ['prof', tag('pock', side)], { name: 'A' }),
+        setup3('b', down, [], { name: 'B' }),
+      ],
+    }
+    const named = (clause: string, form?: 'setupPlan' | 'planSpec') =>
+      describeClause(clause, tilted, () => null, [], form)
+    expect(named('setup 0: x')).toEqual({ kind: 'clause', text: 'A: x' })
+    expect(named('setup 1: x')).toEqual({ kind: 'clause', text: 'A: x' })
+    expect(named('setup 2: x')).toEqual({ kind: 'clause', text: 'B: x' })
+    expect(named('setup 1: x', 'planSpec')).toEqual({ kind: 'clause', text: 'B: x' })
+  })
+
   it('leaves what it cannot name as it was', () => {
     expect(describeClause('setup 9: FeatureTag(ff) is excluded', draft(), () => null, [])).toEqual({
       kind: 'clause',
@@ -179,7 +213,7 @@ describe('describeClause', () => {
 })
 
 describe('confirmChecks', () => {
-  const groups = [
+  const stated = [
     { id: 'a', name: 'Top', machined: true },
     { id: 'b', name: 'Bottom', machined: false },
   ]
@@ -189,7 +223,7 @@ describe('confirmChecks', () => {
     const checks = confirmChecks([{ kind: 'kernelMoved', severity: 'warning' }], {
       changed: false,
       notMachined: 0,
-      groups,
+      stated,
       setups,
     })
     expect(checks).toEqual([
@@ -199,22 +233,22 @@ describe('confirmChecks', () => {
         kind: 'cannotCut',
         severity: 'warning',
         count: 1,
-        show: { kind: 'setup', idx: 0, tags: ['t1'] },
+        show: { kind: 'planned', idx: 0, tags: ['t1'] },
       },
       {
-        kind: 'emptyGroups',
+        kind: 'emptySetups',
         severity: 'warning',
         count: 1,
-        show: { kind: 'group', setupId: 'b' },
+        show: { kind: 'setup', id: 'b' },
       },
     ])
   })
 
-  it('has no group warning when the plan machines something in every group, assigned or not', () => {
+  it('has no setup warning when the plan machines something in every setup, assigned or not', () => {
     const checks = confirmChecks([], {
       changed: false,
       notMachined: null,
-      groups: [
+      stated: [
         { id: 'a', name: 'Top', machined: true },
         { id: 'b', name: 'Bottom', machined: true },
       ],
@@ -223,8 +257,8 @@ describe('confirmChecks', () => {
     expect(checks).toEqual([])
   })
 
-  it('has no group warning when the results are not of the current constraints', () => {
-    const checks = confirmChecks([], { changed: true, notMachined: null, groups: [], setups: [] })
+  it('has no setup warning when the results are not of the current constraints', () => {
+    const checks = confirmChecks([], { changed: true, notMachined: null, stated: [], setups: [] })
     expect(checks).toEqual([{ kind: 'changed', severity: 'info' }])
   })
 
@@ -232,7 +266,7 @@ describe('confirmChecks', () => {
     const checks = confirmChecks([], {
       changed: false,
       notMachined: 0,
-      groups: [],
+      stated: [],
       setups: [
         { idx: 0, notMachined: ['t1', 't2'], notFinished: ['t2'] },
         { idx: 3, notMachined: ['s1', 'T2'], notFinished: ['s1', 'T2'] },
@@ -246,13 +280,13 @@ describe('confirmChecks', () => {
         kind: 'notFinished',
         severity: 'warning',
         count: 3,
-        show: { kind: 'setup', idx: 0, tags: ['t2', 's1'] },
+        show: { kind: 'planned', idx: 0, tags: ['t2', 's1'] },
       },
       {
         kind: 'cannotCut',
         severity: 'warning',
         count: 1,
-        show: { kind: 'setup', idx: 0, tags: ['t1'] },
+        show: { kind: 'planned', idx: 0, tags: ['t1'] },
       },
     ])
   })
@@ -262,7 +296,7 @@ describe('confirmChecks', () => {
       confirmChecks([], {
         changed: false,
         notMachined: null,
-        groups: [],
+        stated: [],
         setups: [{ idx: 0, notMachined: notFinished, notFinished }],
       }).map((check) => check.kind)
     expect(kinds([])).toContain('allCut')
@@ -273,7 +307,7 @@ describe('confirmChecks', () => {
     const checks = confirmChecks([], {
       changed: false,
       notMachined: null,
-      groups: [],
+      stated: [],
       setups: [],
     })
     expect(checks).toEqual([])
@@ -287,7 +321,7 @@ describe('confirmChecks', () => {
   })
 
   it('notes, without blocking, that the constraints changed since these results', () => {
-    const checks = confirmChecks([], { changed: true, notMachined: 2, groups: [], setups: [] })
+    const checks = confirmChecks([], { changed: true, notMachined: 2, stated: [], setups: [] })
     expect(checks.some((check) => check.severity === 'blocking')).toBe(false)
     expect(checks.find((check) => check.severity === 'info')).toEqual({
       kind: 'changed',
@@ -303,7 +337,7 @@ describe('confirmChecks', () => {
 
   it('warns of what nothing machines, with the list to look at', () => {
     const lines = (notMachined: number) =>
-      confirmChecks([], { changed: false, notMachined, groups: [], setups: [] })
+      confirmChecks([], { changed: false, notMachined, stated: [], setups: [] })
     expect(lines(1)[0]).toEqual({
       kind: 'notMachined',
       severity: 'warning',
@@ -315,7 +349,7 @@ describe('confirmChecks', () => {
 
   it('is all clear only when every line passed', () => {
     const lines = (changed: boolean, notMachined: number) =>
-      confirmChecks([], { changed, notMachined, groups: [], setups: [] })
+      confirmChecks([], { changed, notMachined, stated: [], setups: [] })
     expect(allClear(lines(false, 0))).toBe(true)
     expect(allClear(lines(false, 1))).toBe(false)
     expect(allClear(lines(true, 0))).toBe(false)

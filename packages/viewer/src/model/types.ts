@@ -182,6 +182,13 @@ export interface PartModel {
   readonly features: readonly PartModelFeature[]
   readonly regions: readonly PartModelRegion[]
   readonly candidateDirections: readonly Vec3[]
+  /**
+   * The directions a machine that tilts its tool would tilt to from the `candidateDirections`
+   * (the Engine's `tiltDirections`, experimental): every feature direction that is not a
+   * candidate, of a report read for a `maxTiltDeg`. A part is never set up along one. Absent or
+   * empty for a report read for no tilt.
+   */
+  readonly tiltDirections?: readonly Vec3[]
   readonly mesh: PartMeshRefs
   readonly regionIndex: RegionIndex
   /** Non-fatal problems found while normalizing. */

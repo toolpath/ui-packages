@@ -27,16 +27,16 @@ class PartFeatureEntry:
         feature_tag (str): Kernel feature tag, encoded as a lowercase hexadecimal string. Stable across runs of one
             kernel version, not across versions.
         feature_type (str): Kernel-recognized feature type; the vocabulary is open-ended.
-        datasheet (FeatureDatasheet | None): Generated machining detail, or null when this feature has no detail yet.
-            Always null, however it is asked for, for a feature whose `machiningDirection` is one of its part result’s
-            `tiltDirections` (experimental): none is collected for those yet.
+        datasheet (FeatureDatasheet | None): Generated machining detail, or null when this feature has no detail yet. A
+            feature whose `machiningDirection` is one of its part result’s `tiltDirections` (experimental) is measured from
+            that direction; one of a result read before Engine API 1.54.0 has none until **Analyze part features** asks for
+            it.
         contours (list[list[ContourArc | ContourSegment]] | None | Unset): The feature’s plan-view outline, returned
             with `include=contours`: loops of exact segments and arcs, as x and y in mm in `toolFrame`, the frame its
             datasheet’s heights are in. A closed loop no other holds runs counterclockwise and an island inside one
             clockwise; a wall’s loops keep the material on their left. Empty for a feature with none — a hole, which is its
             circle; an undercut — and where the kernel could not project it; null where the feature has not been measured
-            since Engine API 1.39.0, and always for a feature of one of its part result’s `tiltDirections` (experimental),
-            which is never measured.
+            since Engine API 1.39.0.
         wall_contours (list[list[ContourArc | ContourSegment]] | None | Unset): An open pocket’s walls, returned with
             `include=contours`: runs in the same frame with the material on their left, whose free ends bound the pocket’s
             open sides. Empty for every other kind; null where `contours` is.

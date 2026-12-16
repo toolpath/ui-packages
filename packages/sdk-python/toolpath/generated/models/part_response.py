@@ -71,9 +71,10 @@ class PartResponse:
             they were recorded lists instead every `machiningDirection` of `features` that is not one of
             `candidateDirections`, in direction order (x, then y, then z). Their features are listed for a `planSpec` to
             state one with that `direction` in a setup within the tilt of it, but for profiles, which are never machined
-            tilted; none has a datasheet yet. They are not trimmed for any setup: one over a region a setup would stand the
-            part on is still listed, and stated in a plan it is planned as stated. A plan on a machine of another tilt, or
-            held otherwise, may read them otherwise, under other `featureTag`s. Empty where `maxTiltDeg` is null.
+            tilted; each has a datasheet as a candidate direction’s feature has. They are not trimmed for any setup: one
+            over a region a setup would stand the part on is still listed, and stated in a plan it is planned as stated. A
+            plan on a machine of another tilt, or held otherwise, may read them otherwise, under other `featureTag`s. Empty
+            where `maxTiltDeg` is null.
         discovered_directions (list[Vec3] | None): Every direction detected on the part, best first — the axes of its
             holes and curved walls, the normals of its planes and the axes of its prisms, each both ways round.
             `candidateDirections` were chosen from these, and any other can be added to the part with **Analyze a part**:

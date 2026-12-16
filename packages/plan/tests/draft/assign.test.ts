@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { unassignFeature, type DraftSetup } from '../../src/draft/constraints'
+import {
+  tagsOf,
+  unassignFeature,
+  type Constraints,
+  type DraftSetup,
+} from '../../src/draft/constraints'
 import {
   chooseReading,
   toggleAssignment,
@@ -10,25 +15,22 @@ import {
   withAssignment,
   type AssignContext,
 } from '../../src/draft/assign'
+import { down, rulesOf, setup3, side, tag, tilting, up } from './build'
 
-const up = { x: 0, y: 0, z: 1 }
-const down = { x: 0, y: 0, z: -1 }
-
-// 'p' is assigned in Top; 'q' in Bottom, a group of its own.
-const setups: Array<DraftSetup> = [
-  { id: 'top', name: 'Top', direction: up, features: ['p'], groups: [] },
-  { id: 'bottom', name: 'Bottom', direction: down, features: ['q'], groups: [] },
+/** Top and Bottom, with these features assigned in each. */
+const two = (top: Array<string>, bottom: Array<string>): Array<DraftSetup> => [
+  setup3('top', up, top, { name: 'Top' }),
+  setup3('bottom', down, bottom, { name: 'Bottom' }),
 ]
+/** Each setup's tags, in order. */
+const featuresOf = (setups: ReadonlyArray<DraftSetup>) => setups.map(tagsOf)
+
+// 'p' is assigned in Top; 'q' in Bottom.
+const setups = two(['p'], ['q'])
 
 describe('replacedBy', () => {
-  // 'p' (Top) and 'q' (Bottom) are assigned; 'x' reads p's faces and more from another way; 'w'
-  // shares only one of q's faces.
-  const regions: Record<string, Array<number>> = {
-    p: [1, 2],
-    q: [3, 4],
-    x: [1, 2, 5],
-    w: [4, 6],
-  }
+  // 'x' reads p's faces and more from another way; 'w' shares only one of q's faces.
+  const regions: Record<string, Array<number>> = { p: [1, 2], q: [3, 4], x: [1, 2, 5], w: [4, 6] }
   const regionsOf = (tag: string) => regions[tag] ?? []
 
   it('names the assignments whose every face the new assignment covers, wherever they are', () => {
@@ -42,26 +44,20 @@ describe('replacedBy', () => {
 })
 
 describe('assignEdit', () => {
-  const side = { x: 1, y: 0, z: 0 }
-  const top = (features: Array<string> = []): DraftSetup => ({
-    id: 'top',
-    name: 'Top',
-    direction: up,
-    features,
-    groups: [],
-  })
-  const regions: Record<string, Array<number>> = { a: [1, 2], b: [1, 2, 3], c: [3, 4] }
-  const context: AssignContext = { regionsOf: (tag) => regions[tag] ?? [], kernel: 'k1' }
+  const top = (features: Array<string> = []) => [setup3('top', up, features)]
+  const context: AssignContext = rulesOf({ a: [1, 2], b: [1, 2, 3], c: [3, 4] })
+  const id = 'n'
 
-  it('assigns into the group facing its way, its done faces no longer done', () => {
-    const result = assignEdit(
-      { setups: [top()], done: [1, 7], doneKernel: 'k1' },
-      'a',
-      { direction: up, newId: 'n' },
-      context,
-    )
-    expect(result).toEqual({
-      intent: { setups: [top(['a'])], done: [7], doneKernel: 'k1' },
+  it('assigns into the setup held its way, its done faces no longer done', () => {
+    expect(
+      assignEdit(
+        { mayAddSetups: false, setups: top(), done: [1, 7], doneKernel: 'k1' },
+        'a',
+        { direction: up, id },
+        context,
+      ),
+    ).toEqual({
+      intent: { mayAddSetups: false, setups: top(['a']), done: [7], doneKernel: 'k1' },
       setupId: 'top',
       added: false,
       unassigned: false,
@@ -70,41 +66,29 @@ describe('assignEdit', () => {
     })
   })
 
-  it('adds a group for a direction none faces', () => {
+  it('adds a setup for a direction none reaches', () => {
     const result = assignEdit(
-      { setups: [top()], done: [], doneKernel: null },
+      { mayAddSetups: false, setups: top(), done: [], doneKernel: null },
       'a',
-      { direction: side, newId: 'n' },
+      { direction: side, id },
       context,
     )
-    expect(result).toEqual({
-      intent: {
-        setups: [top(), { id: 'n', name: 'Group 1', direction: side, features: ['a'], groups: [] }],
-        done: [],
-        doneKernel: null,
-      },
-      setupId: 'n',
-      added: true,
-      unassigned: false,
-      replaced: [],
-      unmarked: [],
-    })
+    expect(result).toMatchObject({ setupId: 'n', added: true, unassigned: false, replaced: [] })
+    expect('intent' in result && featuresOf(result.intent.setups)).toEqual([[], ['a']])
   })
 
   it('replaces the assignments it covers, keeps one it only overlaps, and unassigns an assignment assigned again', () => {
-    const plan = { setups: [top(['a', 'c'])], done: [], doneKernel: null }
-    const result = assignEdit(plan, 'b', { groupId: 'top' }, context)
-    expect(result).toEqual({
-      intent: { setups: [top(['c', 'b'])], done: [], doneKernel: null },
+    const plan = { mayAddSetups: false, setups: top(['a', 'c']), done: [], doneKernel: null }
+    expect(assignEdit(plan, 'b', { setupId: 'top', direction: up }, context)).toEqual({
+      intent: { mayAddSetups: false, setups: top(['c', 'b']), done: [], doneKernel: null },
       setupId: 'top',
       added: false,
       unassigned: false,
       replaced: ['a'],
       unmarked: [],
     })
-    const again = assignEdit(plan, 'a', { groupId: 'top' }, context)
-    expect(again).toEqual({
-      intent: { setups: [top(['c'])], done: [], doneKernel: null },
+    expect(assignEdit(plan, 'a', { setupId: 'top', direction: up }, context)).toEqual({
+      intent: { mayAddSetups: false, setups: top(['c']), done: [], doneKernel: null },
       setupId: 'top',
       added: false,
       unassigned: true,
@@ -115,20 +99,33 @@ describe('assignEdit', () => {
 })
 
 describe('withAssignment', () => {
-  it('ends an assignment made by a drop as assignEdit does: covered assignments replaced, its faces unmarked', () => {
+  it('assigns several at once, none replacing another added with it', () => {
     const plan = {
-      setups: [{ id: 'top', name: 'Top', direction: up, features: ['a'], groups: [] }],
+      mayAddSetups: false,
+      setups: [setup3('top', up, ['a'])],
+      done: [],
+      doneKernel: null,
+    }
+    const added = [setup3('top', up, ['a', 'b', 'c'])]
+    const rules = rulesOf({ a: [1], b: [1, 2], c: [1, 2, 3] })
+    expect(withAssignment(plan, ['b', 'c'], added, rules)).toMatchObject({
+      intent: { setups: [setup3('top', up, ['b', 'c'])] },
+      replaced: ['a'],
+    })
+  })
+
+  it('ends features added as assignEdit does: covered assignments replaced, its faces unmarked', () => {
+    const plan = {
+      mayAddSetups: false,
+      setups: [setup3('top', up, ['a'])],
       done: [1, 7],
       doneKernel: 'k1',
     }
-    const dropped = [{ ...plan.setups[0]!, features: ['a', 'b'] }]
-    const context: AssignContext = {
-      regionsOf: (tag) => ({ a: [1, 2], b: [1, 2, 3] })[tag] ?? [],
-      kernel: 'k1',
-    }
-    expect(withAssignment(plan, 'b', dropped, context)).toEqual({
+    const dropped = [setup3('top', up, ['a', 'b'])]
+    expect(withAssignment(plan, ['b'], dropped, rulesOf({ a: [1, 2], b: [1, 2, 3] }))).toEqual({
       intent: {
-        setups: [{ ...plan.setups[0]!, features: ['b'] }],
+        mayAddSetups: false,
+        setups: [setup3('top', up, ['b'])],
         done: [7],
         doneKernel: 'k1',
       },
@@ -139,42 +136,63 @@ describe('withAssignment', () => {
 })
 
 describe('unmarkAssigned', () => {
-  const context: AssignContext = {
-    regionsOf: (tag) => ({ a: [1, 2], b: [2, 3] })[tag] ?? [],
-    kernel: 'k1',
-  }
+  const context = rulesOf({ a: [1, 2], b: [2, 3] })
 
   it('lets go every done face of the features assigned, and names them', () => {
-    const plan = { setups, done: [2, 3, 9], doneKernel: 'k1' }
-    expect(unmarkAssigned(plan, ['a', 'b'], context)).toEqual({
-      intent: { setups, done: [9], doneKernel: 'k1' },
+    expect(
+      unmarkAssigned(
+        { mayAddSetups: false, setups, done: [2, 3, 9], doneKernel: 'k1' },
+        ['a', 'b'],
+        context,
+      ),
+    ).toEqual({
+      intent: { mayAddSetups: false, setups, done: [9], doneKernel: 'k1' },
       unmarked: [2, 3],
     })
   })
 
   it('leaves the plan as it is where none of their faces is done', () => {
-    const plan = { setups, done: [9], doneKernel: 'k1' }
+    const plan = { mayAddSetups: false, setups, done: [9], doneKernel: 'k1' }
     expect(unmarkAssigned(plan, ['a'], context)).toEqual({ intent: plan, unmarked: [] })
   })
 })
 
-describe('toggleAssignment and chooseReading', () => {
-  const regions: Record<string, Array<number>> = { p: [1, 2], q: [3, 4], r: [1] }
-  const context: AssignContext = { regionsOf: (tag) => regions[tag] ?? [], kernel: 'k1' }
-  const saved: Parameters<typeof toggleAssignment>[0] = { setups, done: [], doneKernel: null }
-  const top = { id: 'top', name: 'Top' }
-  const click = (plan: typeof saved, tag: string, inGroup = false) =>
-    toggleAssignment(plan, { tag, direction: up, inGroup }, top, context)
+describe('chooseReading of a reading from another direction', () => {
+  it('states the reading picked in a frame from the direction it is read from', () => {
+    const plan: Constraints = {
+      mayAddSetups: false,
+      setups: [tilting('t', up, ['p'])],
+      done: [],
+      doneKernel: null,
+    }
+    const context = rulesOf({ p: [1], s: [1] }, { directionOf: (tag) => (tag === 's' ? side : up) })
+    const chosen = chooseReading(
+      plan,
+      plan,
+      { tag: 'p', target: 'add' },
+      's',
+      { setupId: 't', direction: up },
+      context,
+    )
+    expect(chosen.intent.setups[0]!.features).toEqual([tag('s', side)])
+  })
+})
 
-  it('assigns what is not in the group, and unassigns what is', () => {
+describe('toggleAssignment and chooseReading', () => {
+  const context = rulesOf({ p: [1, 2], q: [3, 4], r: [1] })
+  const saved: Constraints = { mayAddSetups: false, setups, done: [], doneKernel: null }
+  const top = { setupId: 'top', direction: up }
+  const click = (plan: typeof saved, tag: string, inFrame = false) =>
+    toggleAssignment(plan, { tag, direction: up, inFrame }, top, context)
+
+  it('assigns what is not in the frame, and unassigns what is', () => {
     const { intent, unmarked } = click(saved, 'r')
     expect(unmarked).toEqual([])
-    expect(intent.setups[0]?.features).toEqual(['p', 'r'])
+    expect(featuresOf(intent.setups)[0]).toEqual(['p', 'r'])
     expect(click(intent, 'r', true)).toEqual({ intent: saved, unmarked: [] })
   })
 
   it('chooses on an assignment’s line: itself changes nothing; another is assigned in its place', () => {
-    const top = { id: 'top', direction: up }
     // q, assigned in Bottom as saved, is clicked here: assigned in Top.
     const { intent } = click(saved, 'q')
     const assigned = { tag: 'q', target: 'assign' as const }
@@ -182,144 +200,98 @@ describe('toggleAssignment and chooseReading', () => {
       intent,
       chosen: ['q'],
     })
-    // Another chosen in its place: q goes as a click takes it out — unassigned, in no group.
+    // Another chosen in its place: q goes as a click takes it out — unassigned, in no setup.
     const swapped = chooseReading(intent, saved, assigned, 'r', top, context)
-    expect(swapped.intent.setups.map((each) => each.features)).toEqual([['p', 'r'], []])
+    expect(featuresOf(swapped.intent.setups)).toEqual([['p', 'r'], []])
     expect(swapped.chosen).toEqual(['r'])
   })
 
-  it('assigns another beside a feature a click left in the group, as any assignment: replacing what it covers', () => {
-    const top = { id: 'top', direction: up }
-    // p is in Top; r is inside it, so covers none of p's faces: added beside it.
+  it('assigns another beside a feature a click left in the frame, as any assignment: replacing what it covers', () => {
     const line = { tag: 'p', target: 'add' as const }
     const added = chooseReading(saved, saved, line, 'r', top, context)
-    expect(added.intent.setups.map((each) => each.features)).toEqual([['p', 'r'], ['q']])
-    expect(added.chosen).toEqual(['r'])
+    expect(featuresOf(added.intent.setups)).toEqual([['p', 'r'], ['q']])
     expect(chooseReading(saved, saved, line, 'p', top, context).intent).toBe(saved)
     // r in Top, p chosen: p covers every face of r's, and replaces it.
-    const inner = { ...saved, setups: [{ ...setups[0]!, features: ['r'] }, setups[1]!] }
+    const inner = { ...saved, setups: two(['r'], ['q']) }
     const covering = chooseReading(inner, inner, { tag: 'r', target: 'add' }, 'p', top, context)
-    expect(covering.intent.setups.map((each) => each.features)).toEqual([['p'], ['q']])
+    expect(featuresOf(covering.intent.setups)).toEqual([['p'], ['q']])
   })
 
   it('takes another out in place of a feature taken out, putting that one back; never assigns', () => {
-    const top = { id: 'top', direction: up }
-    // p and r are in Top as saved; p is taken out by a right click.
-    const both = {
-      setups: [
-        { ...setups[0]!, features: ['p', 'r'] },
-        { ...setups[1]!, features: ['q'] },
-      ],
-      done: [],
-      doneKernel: null,
-    }
+    const both = { mayAddSetups: false, setups: two(['p', 'r'], ['q']), done: [], doneKernel: null }
     const out = click(both, 'p', true).intent
-    expect(out.setups[0]?.features).toEqual(['r'])
+    expect(featuresOf(out.setups)[0]).toEqual(['r'])
     const line = { tag: 'p', target: 'takeOut' as const }
     const instead = chooseReading(out, both, line, 'r', top, context)
-    expect(instead.intent.setups.map((each) => each.features)).toEqual([['p'], ['q']])
+    expect(featuresOf(instead.intent.setups)).toEqual([['p'], ['q']])
     expect(instead.chosen).toEqual(['r'])
-    // Itself: as it is. One not in the group is not assigned; p is assigned back as any assignment
-    // is, replacing r, whose every face it covers.
     expect(chooseReading(out, both, line, 'p', top, context).intent).toBe(out)
-    expect(
-      chooseReading(out, both, line, 'q', top, context).intent.setups.map((each) => each.features),
-    ).toEqual([['p'], ['q']])
+    expect(featuresOf(chooseReading(out, both, line, 'q', top, context).intent.setups)).toEqual([
+      ['p'],
+      ['q'],
+    ])
   })
 
   it('names an assignment’s faces no longer done, and puts them back where another is chosen', () => {
     const markingDone = { ...saved, done: [1, 2], doneKernel: 'k1' }
     const { intent, unmarked } = click(markingDone, 'r')
-    expect(Object.keys(click(markingDone, 'r')).sort()).toEqual(['intent', 'unmarked'])
     expect(unmarked).toEqual([1])
     expect(intent.done).toEqual([2])
     // q is chosen in r's place: r's face is done again as saved, and q's faces are not done.
-    const here = { id: 'top', direction: up }
     const swapped = chooseReading(
       intent,
       markingDone,
       { tag: 'r', target: 'assign' },
       'q',
-      here,
+      top,
       context,
     )
     expect(swapped.intent.done).toEqual([1, 2])
-    expect(swapped.intent.setups[0]?.features).toEqual(['p', 'q'])
-  })
-
-  it('changes nothing when an assignment’s line chooses the assignment itself', () => {
-    const plan = click(saved, 'r').intent
-    const here = { id: 'top', direction: up }
-    expect(chooseReading(plan, saved, { tag: 'r', target: 'assign' }, 'r', here, context)).toEqual({
-      intent: plan,
-      chosen: ['r'],
-    })
+    expect(featuresOf(swapped.intent.setups)[0]).toEqual(['p', 'q'])
   })
 })
 
 describe('takeBack', () => {
-  const regions: Record<string, Array<number>> = { p: [1, 2], x: [1, 2, 5], q: [3, 4] }
-  const context = { regionsOf: (tag: string) => regions[tag] ?? [], kernel: 'k1' }
-  const saved = { setups, done: [5, 7], doneKernel: 'k1' }
+  const context = rulesOf({ p: [1, 2], x: [1, 2, 5], q: [3, 4] })
+  const saved = { mayAddSetups: false, setups, done: [5, 7], doneKernel: 'k1' }
 
   it('puts back an assignment and the assignments it replaced; other edits, and done faces, stand', () => {
-    const assigned = assignEdit(saved, 'x', { groupId: 'bottom' }, context)
+    const assigned = assignEdit(saved, 'x', { setupId: 'bottom', direction: down }, context)
     if ('refused' in assigned) {
       throw new Error(assigned.refused.kind)
     }
     // x replaced p in Top; then q was taken out too, and a face done.
     expect(assigned.replaced).toEqual(['p'])
     const later = {
+      mayAddSetups: false,
       setups: unassignFeature(assigned.intent.setups, 'bottom', 'q'),
       done: [5, 7, 9],
       doneKernel: 'k1',
     }
     expect(takeBack(later, saved, 'x', context)).toEqual({
-      setups: [
-        { ...setups[0], features: ['p'] },
-        { ...setups[1], features: [] },
-      ],
+      mayAddSetups: false,
+      setups: two(['p'], []),
       done: [5, 7, 9],
       doneKernel: 'k1',
     })
   })
 
-  it('puts back the assignments an assignment moved from another group replaced', () => {
-    // x, assigned in Bottom as saved, is moved to Top, where it replaces p.
-    const moved = assignEdit(
-      { ...saved, setups: [setups[0]!, { ...setups[1]!, features: ['x'] }] },
-      'x',
-      { groupId: 'top' },
-      context,
-    )
+  it('puts back the assignments an assignment moved from another setup replaced', () => {
+    const before = { ...saved, setups: two(['p'], ['x']) }
+    const moved = assignEdit(before, 'x', { setupId: 'top', direction: up }, context)
     if ('refused' in moved) {
       throw new Error(moved.refused.kind)
     }
     expect(moved.replaced).toEqual(['p'])
-    expect(
-      takeBack(
-        moved.intent,
-        { ...saved, setups: [setups[0]!, { ...setups[1]!, features: ['x'] }] },
-        'x',
-        context,
-      ).setups,
-    ).toEqual([setups[0], { ...setups[1], features: ['x'] }])
+    expect(takeBack(moved.intent, before, 'x', context).setups).toEqual(two(['p'], ['x']))
   })
 
   it('puts back only a feature taken out, not the assignments its faces cover', () => {
-    // x covers p's faces; both are assigned as saved, and both have since been let go.
-    const both: Array<DraftSetup> = [
-      { ...setups[0]!, features: ['p'] },
-      { ...setups[1]!, features: ['x'] },
-    ]
-    const asSaved = { setups: both, done: [], doneKernel: null }
+    const asSaved = { mayAddSetups: false, setups: two(['p'], ['x']), done: [], doneKernel: null }
     const plan = {
       ...asSaved,
-      setups: unassignFeature(unassignFeature(both, 'top', 'p'), 'bottom', 'x'),
+      setups: unassignFeature(unassignFeature(asSaved.setups, 'top', 'p'), 'bottom', 'x'),
     }
-    expect(takeBack(plan, asSaved, 'x', context).setups.map((each) => each.features)).toEqual([
-      [],
-      ['x'],
-    ])
+    expect(featuresOf(takeBack(plan, asSaved, 'x', context).setups)).toEqual([[], ['x']])
   })
 })

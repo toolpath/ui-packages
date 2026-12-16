@@ -187,7 +187,8 @@ A part is planned from its constraints and from these inputs:
   round stock around the model) or fixed (a box or a cylinder of given size). Every length is in
   millimetres. `parseStock` checks a stored stock before it is used, and `sameStock` compares two
   whatever their key order.
-  `stockRequest` gives the stock as Toolpath is sent it, for the direction the first setup faces.
+  `stockRequest` gives the stock as Toolpath is sent it, for the direction the first setup is held
+  in (`firstSetupDirection`).
   `stockPlacement` says where a stock sits on the model, and `fixedBoxCheck` says whether a fixed
   box can be sent and how far the part stands outside it.
 - **A body of the part's file as stock.** A part made from a multi-body file can be cut from
@@ -258,9 +259,14 @@ and give answers; the app reads its rows, asks them, and does what they say. Onl
 writes to its database and calls Toolpath.
 
 - **What the part is planned from.** `planInputsOf(part, draft)` gives its `PlanInputs`: the
-  constraints Toolpath is told, the faces ignored, the stock, material, machine and tool crib. The
-  stock is `stockOf(part)`: its `machiningStock`, a body of its file or its policy, as
-  `effectiveStock` sends it. `stockSent` is that stock as Toolpath is sent it.
+  constraints Toolpath is told — each setup's features by the direction each is cut from, a 3+2
+  setup's tilted ones too — the faces ignored, the stock, material, and each setup's machine, tool
+  crib, workholding, any vise grip it states and, for a 3+2 setup, that its machine's tilt is sent;
+  or with no setups the part's own machine and crib. A machine's settings, its tilt among them, are not inputs: a
+  profile's contents never read as a change to a part. A part with no setups, and a draft of 3 axis
+  setups, read as they did before setups tilted. The stock is
+  `stockOf(part)`: its `machiningStock`, a body of its file or its policy, as `effectiveStock` sends
+  it. `stockSent` is that stock as Toolpath is sent it.
   `fingerprintText(inputs)` is one text for them, every key in order, with no names: hash it
   (SHA-256) to get the part's fingerprint. Every run, plan and estimate is stamped with one, and
   `partArtifactsOf` compares them.

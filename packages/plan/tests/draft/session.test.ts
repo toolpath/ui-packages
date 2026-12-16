@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Constraints, DraftSetup } from '../../src/draft/constraints'
+import type { Constraints, DraftAction } from '../../src'
+import { rulesOf, setup3 } from './build'
 import {
   canRedo,
   canUndo,
@@ -21,16 +22,25 @@ interface Draft extends Constraints {
   stock: number | null
 }
 
-const applied: Draft = { setups: [], done: [], doneKernel: null, machine: null, stock: null }
+const applied: Draft = {
+  mayAddSetups: false,
+  setups: [],
+  done: [],
+  doneKernel: null,
+  machine: null,
+  stock: null,
+}
 
-const rules: SessionRules<Draft> = { regionsOf: () => [1, 2], kernel: 'k1' }
+const rules: SessionRules<Draft> = { ...rulesOf(), regionsOf: () => [1, 2] }
 
-const setup = (id: string, features: Array<string> = []): DraftSetup => ({
+const setup = (id: string, features: Array<string> = []) =>
+  setup3(id, id === 'bottom' ? down : up, features)
+
+/** A setup added held in `direction`. */
+const addSetup = (direction: typeof up, id: string): DraftAction => ({
+  kind: 'addSetup',
+  direction,
   id,
-  name: id,
-  direction: id === 'bottom' ? down : up,
-  features,
-  groups: [],
 })
 
 /** Every event in turn, from a session on `saved`. */
@@ -43,11 +53,11 @@ const run = (
 
 const addTop: SessionEvent<Draft> = {
   type: 'action',
-  action: { kind: 'addSetup', direction: up, id: 'top' },
+  action: addSetup(up, 'top'),
 }
 const addBottom: SessionEvent<Draft> = {
   type: 'action',
-  action: { kind: 'addSetup', direction: down, id: 'bottom' },
+  action: addSetup(down, 'bottom'),
 }
 const machine = (id: string | null, coalesce?: string): SessionEvent<Draft> => ({
   type: 'editFields',
@@ -59,7 +69,7 @@ const stock = (size: number | null, coalesce?: string): SessionEvent<Draft> => (
   change: () => ({ stock: size }),
   coalesce,
 })
-const ids = (session: PlanSession<Draft>) => session.draft.setups.map((each) => each.id)
+const ids = (session: PlanSession<Draft>) => session.draft.setups.map((setup) => setup.id)
 
 describe('nextSession', () => {
   it('starts on the draft as applied, or on edits kept from before a reload', () => {
@@ -100,10 +110,7 @@ describe('nextSession', () => {
   })
 
   it('says why an action was refused, and changes no draft', () => {
-    const twice = run([
-      addTop,
-      { type: 'action', action: { kind: 'addSetup', direction: up, id: 'again' } },
-    ])
+    const twice = run([addTop, { type: 'action', action: addSetup(up, 'again') }])
     expect(twice.refused?.kind).toBe('directionTaken')
     expect(ids(twice)).toEqual(['top'])
     expect(twice.past).toHaveLength(1)
@@ -114,7 +121,7 @@ describe('nextSession', () => {
   it('keeps the last action’s facts until the next event', () => {
     const session = run([
       addTop,
-      { type: 'action', action: { kind: 'addGroup', parentId: 'top', id: 'holes', workId: 'w1' } },
+      { type: 'action', action: { kind: 'setMayAddSetups', mayAddSetups: true } },
     ])
     expect(session.facts).toMatchObject({ replaced: [], unmarked: [], added: false })
     expect(nextSession(session, machine('mill'), rules).facts).toBeNull()
@@ -236,19 +243,30 @@ describe('nextSession', () => {
     })
   })
 
-  it('counts a reorder of a group’s assigns as an edit, but not the same group with its keys reordered', () => {
-    const top = setup('top', ['a', 'b'])
-    const saved: Draft = { ...applied, setups: [top] }
-    const rebuilt = { groups: [], features: ['a', 'b'], direction: up, name: 'top', id: 'top' }
-    expect(hasEdits(startSession(saved, { draft: { ...saved, setups: [rebuilt] } }))).toBe(false)
-    const reordered = { ...saved, setups: [{ ...top, features: ['b', 'a'] }] }
-    expect(hasEdits(startSession(saved, { draft: reordered }))).toBe(true)
+  it('counts a reorder of a setup’s features as an edit, but not the same setup with its keys reordered', () => {
+    const saved: Draft = { ...applied, setups: [setup('top', ['a', 'b'])] }
+    const { features: _features, ...rest } = setup('top')
+    const rebuilt = (features: Array<{ tag: string }>) => ({
+      ...saved,
+      setups: [{ features, ...rest }],
+    })
+    expect(hasEdits(startSession(saved, { draft: rebuilt([{ tag: 'a' }, { tag: 'b' }]) }))).toBe(
+      false,
+    )
+    expect(hasEdits(startSession(saved, { draft: rebuilt([{ tag: 'b' }, { tag: 'a' }]) }))).toBe(
+      true,
+    )
   })
 
   it('changes no constraints through an edit: those take an action', () => {
     const sneaky: SessionEvent<Draft> = {
       type: 'editFields',
-      change: (draft) => ({ ...draft, setups: [setup('top')], done: [1], machine: 'mill' }),
+      change: (draft) => ({
+        ...draft,
+        setups: [setup('top')],
+        done: [1],
+        machine: 'mill',
+      }),
     }
     const session = run([sneaky])
     expect(session.draft).toEqual({ ...applied, machine: 'mill' })
@@ -282,9 +300,17 @@ describe('nextSession', () => {
   it('carries out a plan action as applyDraftAction does', () => {
     const session = run([
       addTop,
-      { type: 'action', action: { kind: 'assignFrom', tag: 'f1', direction: up, newId: 'n1' } },
+      {
+        type: 'action',
+        action: {
+          kind: 'assignFrom',
+          tag: 'f1',
+          direction: up,
+          id: 'ns',
+        },
+      },
     ])
-    expect(session.draft.setups[0]?.features).toEqual(['f1'])
+    expect(session.draft.setups[0]?.features).toEqual([{ tag: 'f1' }])
   })
 
   describe('a plan that can’t be changed', () => {

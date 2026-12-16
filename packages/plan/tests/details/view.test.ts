@@ -7,6 +7,7 @@ import {
   listsTag,
   planCounts,
   refusalClauses,
+  refusedSpecOf,
   rowsOf,
   sharedFaces,
   shownFaces,
@@ -17,8 +18,10 @@ import {
   type PlanPart,
   type PlanSetupView,
 } from '../../src/results/plan-view'
-import { addGroup, moveGroup, moveWithin, type DraftSetup } from '../../src/draft/constraints'
+import { frameIdOf, move } from '../../src/draft/constraints'
+import { on, setup3, tag, tilting } from '../draft/build'
 import { trimmedFeature } from '../trimmed-feature'
+import { describeClause } from '../../src/check/checks'
 
 const up = { x: 0, y: 0, z: 1 }
 const down = { x: 0, y: 0, z: -1 }
@@ -129,6 +132,7 @@ describe('shownFaces', () => {
   const view = (id: string, directionIndex: number, features: Array<PlanFeatureRow>) => ({
     ...planView(plan(), part)[0]!,
     id,
+    setupId: id,
     orientations: [
       { id: `${id}-0`, direction: directions[directionIndex]!, directionIndex, features },
     ],
@@ -147,17 +151,29 @@ describe('shownFaces', () => {
     notMachined: [face(6)],
   }
 
-  const inDirection = (region: number, directionIndex: number) => ({
+  // The setup of each direction in `setups`, where a test names none.
+  const setupOfIndex = ['top', undefined, 'side']
+  const inDirection = (
+    region: number,
+    directionIndex: number,
+    setupId = setupOfIndex[directionIndex],
+  ) => ({
     region,
     kind: 'direction',
     direction: directions[directionIndex],
     directionIndex,
+    setupId,
   })
   const otherDirection = (region: number) => ({ region, kind: 'otherDirection' })
-  const sharedWith = (region: number, directionIndex: number) => ({
+  const sharedWith = (
+    region: number,
+    directionIndex: number,
+    setupId = setupOfIndex[directionIndex],
+  ) => ({
     region,
     direction: directions[directionIndex],
     directionIndex,
+    setupId,
   })
   const done = { region: 4, kind: 'done' }
   const notMachined = { region: 6, kind: 'notMachined' }
@@ -224,11 +240,11 @@ describe('shownFaces', () => {
         const others = [sharedWith(1, 2), sharedWith(3, 0)]
         expect(sharedFaces(input)).toEqual(others)
         expect(sharedFaces({ ...input, openId: 'gone' })).toEqual(others)
-        expect(sharedFaces({ ...input, everyGroup: false })).toEqual([])
+        expect(sharedFaces({ ...input, everyFrame: false })).toEqual([])
       },
     )
 
-    it('lists each other direction once at the part level, leaving out the first and done faces', () => {
+    it('lists each other setup’s direction once at the part level, leaving out the first and done faces', () => {
       const repeated = [
         ...setups,
         view('top2', 0, [{ tag: 'r', label: 'R' }]),
@@ -241,12 +257,14 @@ describe('shownFaces', () => {
         done: [face(4, 'p', 'q')],
       }
       expect(sharedFaces({ faces: shared, setups: repeated, openId: null })).toEqual([
+        sharedWith(1, 0, 'top2'),
         sharedWith(1, 2),
-        sharedWith(1, 1),
+        sharedWith(1, 2, 'side2'),
+        sharedWith(1, 1, 'bottom'),
       ])
     })
 
-    it('lists what the other groups take in their direction, with one open', () => {
+    it('lists what the other frames take in their direction, with one open', () => {
       expect(sharedFaces({ faces, setups, openId: 'top' })).toEqual([sharedWith(3, 2)])
     })
 
@@ -258,18 +276,21 @@ describe('shownFaces', () => {
       )
     })
 
-    it('reads another direction inside the open group as the others: another direction’s, shared', () => {
-      const tilt = { ...view('tilt', 2, [{ tag: 'q', label: 'Q' }]), parentId: 'top' }
-      // A follower faces the open group's own way: it shows as the group does.
-      const follower = { ...view('follow', 0, [{ tag: 'r', label: 'R' }]), parentId: 'top' }
-      const nested = [{ ...view('top', 0, [{ tag: 'p', label: 'P' }]), groups: [tilt, follower] }]
-      const three = { ...faces, assigned: [face(1, 'p'), face(3, 'q'), face(7, 'r')] }
-      const shown = shownFaces({ faces: three, setups: nested, openId: 'top' })
-      expect(shown).toContainEqual(inDirection(1, 0))
-      expect(shown).toContainEqual(inDirection(7, 0))
-      expect(shown).toContainEqual(otherDirection(3))
-      expect(sharedFaces({ faces: three, setups: nested, openId: 'top' })).toEqual([
-        sharedWith(3, 2),
+    it('reads every frame of the open setup as selected, and a frame open alone as the one', () => {
+      const frame = { parentId: 'top', setupId: 'top' }
+      const tilt = { ...view('tilt', 2, [{ tag: 'q', label: 'Q' }]), ...frame }
+      const own = { ...view('own', 0, [{ tag: 'p', label: 'P' }]), ...frame }
+      const indexed = [{ ...view('top', 0, []), orientations: [], frames: [own, tilt] }]
+      const two = { ...faces, assigned: [face(1, 'p'), face(3, 'q')] }
+      const setupOpen = shownFaces({ faces: two, setups: indexed, openId: 'top' })
+      expect(setupOpen).toContainEqual(inDirection(1, 0))
+      expect(setupOpen).toContainEqual(inDirection(3, 2, 'top'))
+      expect(sharedFaces({ faces: two, setups: indexed, openId: 'top' })).toEqual([])
+      const frameOpen = shownFaces({ faces: two, setups: indexed, openId: 'tilt' })
+      expect(frameOpen).toContainEqual(inDirection(3, 2, 'top'))
+      expect(frameOpen).toContainEqual(otherDirection(1))
+      expect(sharedFaces({ faces: two, setups: indexed, openId: 'tilt' })).toEqual([
+        sharedWith(1, 0),
       ])
     })
 
@@ -283,23 +304,26 @@ describe('shownFaces', () => {
       }
       const both = { ...faces, assigned: [], machined: [face(1, 'p'), face(3, 'q')] }
       const shown = shownFaces({ faces: both, setups: [turned], openId: 'setup' })
-      expect(shown).toContainEqual(inDirection(1, 0))
+      expect(shown).toContainEqual(inDirection(1, 0, 'setup'))
       expect(shown).toContainEqual(otherDirection(3))
       expect(sharedFaces({ faces: both, setups: [turned], openId: 'setup' })).toEqual([
-        sharedWith(3, 2),
+        sharedWith(3, 2, 'setup'),
       ])
     })
 
     it('lists nothing for unshared faces at the part level, nor with direction colours off', () => {
       expect(sharedFaces({ faces, setups, openId: null })).toEqual([])
       expect(sharedFaces({ faces, setups, openId: 'gone' })).toEqual([])
-      expect(sharedFaces({ faces, setups, openId: 'top', everyGroup: false })).toEqual([])
+      expect(sharedFaces({ faces, setups, openId: 'top', everyFrame: false })).toEqual([])
     })
 
-    it('lists a direction once per face, and never what is done', () => {
+    it('lists a setup’s direction once per face, and never what is done', () => {
       const twice = [...setups, view('side2', 2, [{ tag: 'r', label: 'R' }])]
-      const both = { ...faces, assigned: [face(3, 'q', 'r')], done: [face(4, 'q')] }
-      expect(sharedFaces({ faces: both, setups: twice, openId: 'top' })).toEqual([sharedWith(3, 2)])
+      const both = { ...faces, assigned: [face(3, 'q', 'r', 'q')], done: [face(4, 'q')] }
+      expect(sharedFaces({ faces: both, setups: twice, openId: 'top' })).toEqual([
+        sharedWith(3, 2),
+        sharedWith(3, 2, 'side2'),
+      ])
     })
   })
 
@@ -312,11 +336,11 @@ describe('shownFaces', () => {
   })
 
   it('shows only the open group with direction colours off, and no group at the part level', () => {
-    expect(shownFaces({ faces, setups, openId: null, everyGroup: false })).toEqual([
+    expect(shownFaces({ faces, setups, openId: null, everyFrame: false })).toEqual([
       done,
       notMachined,
     ])
-    expect(shownFaces({ faces, setups, openId: 'top', everyGroup: false })).toEqual([
+    expect(shownFaces({ faces, setups, openId: 'top', everyFrame: false })).toEqual([
       inDirection(1, 0),
       done,
       notMachined,
@@ -332,9 +356,7 @@ describe('featureTypeLabel', () => {
 
 describe('draftView', () => {
   it('labels an assigned trimmed tag from the latest plan, and as the part does with no plan', () => {
-    const draft = {
-      setups: [{ id: 's-up', name: 'Top', direction: up, features: ["Y'", 'x'], groups: [] }],
-    }
+    const draft = { setups: [setup3('s-up', up, ["Y'", 'x'], { name: 'Top' })] }
     const trimmedFeatures = [
       trimmedFeature({ featureTag: "y'", regionIdxs: [2], fromFeatureTag: 'y' }),
       // Not assigned: never a row of the constraints.
@@ -346,91 +368,72 @@ describe('draftView', () => {
       { tag: "Y'", label: 'Pocket y (custom)', type: 'pocket', trimmed: true },
       { tag: 'x', label: 'Pocket x', type: undefined },
     ])
-    expect(rows(null)).toEqual(draftView(draft, part).flatMap(rowsOf))
     expect(rows(null)[0]).toEqual({ tag: "Y'", label: "Pocket Y'", type: undefined })
   })
 
-  it('lays the draft out in its order, each group listing its assignments in the order assigned', () => {
+  it('lays the draft out in its order, a 3 axis setup listing its assignments in the order assigned', () => {
     const setups = draftView(
       {
         setups: [
-          { id: 's-side', name: 'Side first', direction: side, features: ['z'], groups: [] },
-          { id: 's-up', name: 'Top', direction: up, features: ['y', 'x'], groups: [] },
+          setup3('s-side', side, ['z'], { name: 'Side first' }),
+          setup3('s-up', up, ['y', 'x'], { name: 'Top' }),
         ],
       },
       part,
     )
-    expect(setups.map((s) => [s.id, s.name, s.isFrame])).toEqual([
-      ['s-side', 'Side first', true],
-      ['s-up', 'Top', true],
+    expect(setups.map((s) => [s.id, s.name, s.isFrame, s.frames])).toEqual([
+      ['s-side', 'Side first', false, []],
+      ['s-up', 'Top', false, []],
     ])
-    expect(setups[0]!.orientations[0]).toMatchObject({
-      direction: side,
-      directionIndex: 2,
-      features: [{ tag: 'z', label: 'Pocket z' }],
+    expect(setups[0]).toMatchObject({
+      parentId: null,
+      setupId: 's-side',
+      depth: 0,
+      orientations: [
+        { direction: side, directionIndex: 2, features: [{ tag: 'z', label: 'Pocket z' }] },
+      ],
     })
     expect(setups[1]!.orientations[0]!.features.map((f) => f.tag)).toEqual(['y', 'x'])
   })
 
-  it('shows a tilt as a frame of its own, and a follower cut from its parent’s way', () => {
+  it('shows a 3+2 setup’s frames, each its own direction, and none of a setup stating nothing', () => {
     const setups = draftView(
       {
         setups: [
-          {
-            id: 's-up',
-            name: 'Top',
-            direction: up,
-            process: '3+2',
-            features: [],
-            groups: [
-              { id: 'pockets', name: 'Pockets', features: ['a'], groups: [] },
-              { id: 'tilt', name: 'Tilt', direction: side, features: ['z'], groups: [] },
-            ],
-          },
+          tilting('s-up', up, [tag('z', side), 'a'], { name: 'Top' }),
+          tilting('s-down', down, [], { name: 'Bottom' }),
         ],
       },
       part,
     )
-    const [top] = setups
+    const [top, bottom] = setups
     expect(top!.process).toBe('3+2')
-    expect(top!.orientations[0]!.features).toEqual([])
-    expect(top!.groups.map((f) => [f.id, f.depth, f.isFrame, f.orientation])).toEqual([
-      ['pockets', 1, false, false],
-      ['tilt', 1, true, true],
+    expect(top!.orientations).toEqual([])
+    expect(top!.frames.map((f) => [f.id, f.name, f.depth, f.isFrame, f.parentId])).toEqual([
+      [frameIdOf('s-up', up), 'Frame 1', 1, true, 's-up'],
+      [frameIdOf('s-up', side), 'Frame 2', 1, true, 's-up'],
     ])
-    expect(top!.groups[0]!.orientations[0]).toMatchObject({
-      direction: up,
-      features: [{ tag: 'a' }],
+    expect(top!.frames[1]!.orientations[0]).toMatchObject({
+      direction: side,
+      features: [{ tag: 'z' }],
     })
-    expect(top!.groups[1]!.orientations[0]!.direction).toEqual(side)
-    expect(planCounts(setups)).toEqual({ setups: 1, orientations: 2 })
+    expect(bottom).toMatchObject({ orientations: [], frames: [] })
+    expect(planCounts(setups)).toEqual({ setups: 2, orientations: 2 })
   })
 
-  it('follows the groups as they are moved', () => {
-    const two: Array<DraftSetup> = [
-      { id: 's-up', name: 'Top', direction: up, features: ['a'], groups: [] },
-      { id: 's-down', name: 'Bottom', direction: down, features: ['c'], groups: [] },
+  it('follows the setups as they are moved', () => {
+    const setups = [
+      setup3('s-up', up, ['a'], { name: 'Top' }),
+      setup3('s-down', down, ['c'], { name: 'Bottom' }),
     ]
-    const rows = (setups: Array<DraftSetup>) => {
-      const listed = (views: ReadonlyArray<PlanSetupView>): Array<[string, Array<string>]> =>
-        views.flatMap((view) => [
-          [view.name, view.orientations[0]!.features.map((f) => f.tag)] as [string, Array<string>],
-          ...listed(view.groups),
-        ])
-      return listed(draftView({ setups }, part))
+    const moved = move(setups, 's-down', 0)
+    if (!Array.isArray(moved)) {
+      throw new Error(moved.refused.kind)
     }
-    const nested = moveGroup(two, { id: 's-down', to: { parentId: 's-up', index: 0 } })
-    if (!Array.isArray(nested)) {
-      throw new Error(nested.refused.kind)
-    }
-    expect(rows(nested)).toEqual([
-      ['Top', ['a']],
+    expect(
+      draftView({ setups: moved }, part).map((view) => [view.name, rowsOf(view).map((f) => f.tag)]),
+    ).toEqual([
       ['Bottom', ['c']],
-    ])
-    const split = addGroup(two, { parentId: 's-up', id: 'added', workId: 'work' })
-    expect(rows(moveWithin(split, 'added', -1)).slice(0, 3)).toEqual([
-      ['Top', []],
-      ['Group 1', []],
       ['Top', ['a']],
     ])
   })
@@ -452,9 +455,8 @@ describe('rowsOf and listsTag', () => {
     depth: 0,
     setupId: 'f',
     parentId: null,
-    orientation: false,
-    isFrame: true,
-    groups: [],
+    isFrame: false,
+    frames: [],
   }
 
   it('lists the group’s rows, and finds a tag among them spelled in any case', () => {
@@ -617,5 +619,65 @@ describe('featureSections', () => {
       const [holes] = featureSections([unread, hole('y', 5)])
       expect(holes!.sections.map((section) => section.tags)).toEqual([['x', 'y']])
     })
+  })
+})
+
+describe('a refused plan spec of several groups', () => {
+  // Two groups: the first from above, then one on another machine held in thin air, from below.
+  const draft = {
+    mayAddSetups: false,
+    setups: [
+      setup3('s1', up, ['a', 'b'], { name: 'S1' }),
+      ...on(
+        { machineProfileId: 'm2' },
+        setup3('s2', down, ['c'], { name: 'S2', workholding: 'thinAir' }),
+      ),
+    ],
+    done: [],
+  }
+  const spec = {
+    preparationId: 'a1',
+    features: [
+      { featureTag: 'a', regionIdxs: [1], featureType: 'face', machiningDirection: up },
+      { featureTag: 'b', regionIdxs: [2], featureType: 'wall', machiningDirection: up },
+      { featureTag: 'c', regionIdxs: [3], featureType: 'pocket', machiningDirection: down },
+    ],
+  }
+  /** The folder and the feature a clause marks, read against the spec as sent. */
+  const marked = (error: string) => {
+    const [clause] = refusalClauses(error)!
+    if (clause?.kind !== 'clause' || clause.setup === undefined) {
+      throw new Error('Expected a clause naming a setup')
+    }
+    const sent = refusedSpecOf(draft, spec)
+    return {
+      folder: sent.setups[clause.setup]?.id ?? null,
+      feature:
+        clause.feature === undefined
+          ? null
+          : (sent.sources[clause.setup]?.[clause.feature] ?? null),
+    }
+  }
+
+  it('reads a clause’s setup as the draft’s setup of that place, whatever its group', () => {
+    expect(
+      marked(
+        'refused_plan_spec: 1 statements of the plan spec refused: setup 1: feature 0 reads as no feature',
+      ),
+    ).toEqual({ folder: 's2', feature: { setupId: 's2', feature: { tag: 'c' } } })
+    expect(
+      marked(
+        'refused_plan_spec: 1 statements of the plan spec refused: setup 0: feature 1 reads as no feature',
+      ),
+    ).toEqual({ folder: 's1', feature: { setupId: 's1', feature: { tag: 'b' } } })
+    expect(
+      describeClause('setup 1: feature 0 reads as no feature', draft, () => null, []).text,
+    ).toBe('S2: feature 0 reads as no feature')
+  })
+
+  it('marks nothing for a setup the draft has not', () => {
+    expect(
+      marked('refused_plan_spec: 1 statements of the plan spec refused: setup 5: feature 0 x'),
+    ).toEqual({ folder: null, feature: null })
   })
 })

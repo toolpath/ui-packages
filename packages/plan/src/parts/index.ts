@@ -2,7 +2,8 @@
  * `@toolpath/plan/parts` — the functions `planDetails` is built from, for an app that shows the plan
  * another way: the tree of the constraints (`draftView`) and of Toolpath's plan (`resultsView`),
  * what each face is (`classifyFaces`, `groupFaces`), the checks before Apply and before a part moves
- * on, the counts, how each face shows, and the lookups of a group, an assignment and a setup.
+ * on, the counts, how each face shows, and the lookups of a setup or frame, an assignment and a
+ * setup of Toolpath's plan.
  */
 export {
   classifyFaces,
@@ -21,18 +22,11 @@ export {
   type ConfirmContext,
   planChecks,
 } from '../check/checks'
+export { currentFor, assignedIn, assignmentOf, assignTargetOf, locate } from '../draft/constraints'
 export {
-  currentFor,
-  findPlaced,
-  framesOf,
-  assignedIn,
-  assignmentOf,
-  assignTargetOf,
-} from '../draft/constraints'
-export {
-  allGroups,
+  allViews,
   draftView,
-  groupPath,
+  viewPath,
   listsTag,
   planCounts,
   sharedFaces,

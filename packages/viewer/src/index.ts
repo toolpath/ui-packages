@@ -206,6 +206,8 @@ export { PartReportFormatError, UnsupportedKernelVersionError } from './model/er
 export { buildRegionIndex } from './model/region-index.js'
 export { withoutFeatures } from './model/without-features.js'
 export {
+  activeDirectionOf,
+  directionAt,
   directionIndexOf,
   directionLabel,
   groupByDirection,

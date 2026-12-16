@@ -1,4 +1,4 @@
-import { groupRef, type GroupRef } from '../draft/refusals'
+import { draftRef, type DraftRef } from '../draft/refusals'
 import {
   COVERAGE_KINDS,
   coversAll,
@@ -10,35 +10,36 @@ import type { PlanFeatureRow, PlanSetupView } from '../results/plan-view'
 import { listsTag, rowsOf } from './view'
 
 /*
-  Where a feature is in a plan (`stateOf`), read off the plan's groups and who machines each face:
+  Where a feature is in a plan (`stateOf`), read off the plan's views and who machines each face:
   for the app to word, as it words every kind.
 */
 
-/** A plan as a reading of a feature reads it: every group of the tree, and who machines each face. */
+/** A plan as a reading of a feature reads it: every view of the tree, and who machines each face. */
 export interface PlanReading {
-  groups: ReadonlyArray<PlanSetupView>
+  views: ReadonlyArray<PlanSetupView>
   kindOf: (region: number) => CoverageKind
 }
 
-/** A plan as `stateOf` reads it, from its groups and who machines each face (`classifyFaces`). */
+/** A plan as `stateOf` reads it, from its views and who machines each face (`classifyFaces`). */
 export const readingOf = (
-  groups: ReadonlyArray<PlanSetupView>,
+  views: ReadonlyArray<PlanSetupView>,
   coverage: Coverage | null,
 ): PlanReading => {
   const faces = facesByRegion(coverage)
-  return { groups, kindOf: (region) => faces.get(region)?.kind ?? 'open' }
+  return { views, kindOf: (region) => faces.get(region)?.kind ?? 'open' }
 }
 
 /**
  * Where a feature is in a plan, for the app to word: a kind its faces have, or `partOf` a larger
- * feature assigned (`whole`), with the groups that hold it, in tree order.
+ * feature assigned (`whole`), with the setups and frames (or Toolpath's setups) that hold it
+ * (`places`), in tree order.
  */
 export type FeatureState =
-  | { kind: CoverageKind; groups: Array<GroupRef> }
-  | { kind: 'partOf'; whole: { tag: string; label: string }; groups: Array<GroupRef> }
+  | { kind: CoverageKind; places: Array<DraftRef> }
+  | { kind: 'partOf'; whole: { tag: string; label: string }; places: Array<DraftRef> }
 
 /**
- * Where a feature is in a plan: assigned (in a group, or part of a larger feature assigned there),
+ * Where a feature is in a plan: assigned (in a setup or frame, or part of a larger feature assigned there),
  * done, or the kind its faces have. Read off its faces, so a feature inside another reads as that
  * one's, and the same faces read another way read as assigned where those are.
  */
@@ -50,22 +51,22 @@ export const stateOf = (
   const faces = regionsOf(tag)
   const kind = kindAmong(faces.map(plan.kindOf))
   if (kind === 'done') {
-    return { kind, groups: [] }
+    return { kind, places: [] }
   }
-  const own = plan.groups.filter((group) => listsTag(group, tag))
+  const own = plan.views.filter((group) => listsTag(group, tag))
   if (own.length > 0) {
-    return { kind: 'assigned', groups: own.map(groupRef) }
+    return { kind: 'assigned', places: own.map(draftRef) }
   }
-  const around = assignmentCovering(plan.groups, faces, regionsOf)
+  const around = assignmentCovering(plan.views, faces, regionsOf)
   if (around) {
-    const groups = around.groups.map(groupRef)
+    const places = around.views.map(draftRef)
     // Another way's reading of the same faces is where they were; a larger feature, what they were part of.
     return regionsOf(around.row.tag).length === faces.length
-      ? { kind: 'assigned', groups }
-      : { kind: 'partOf', whole: { tag: around.row.tag, label: around.row.label }, groups }
+      ? { kind: 'assigned', places }
+      : { kind: 'partOf', whole: { tag: around.row.tag, label: around.row.label }, places }
   }
-  const shared = groupsSharing(plan.groups, faces, regionsOf)
-  return { kind, groups: kind === 'assigned' ? shared.map(groupRef) : [] }
+  const shared = viewsSharing(plan.views, faces, regionsOf)
+  return { kind, places: kind === 'assigned' ? shared.map(draftRef) : [] }
 }
 
 /** What a feature's faces say it is: the first kind of `COVERAGE_KINDS` among theirs, else open. */
@@ -74,13 +75,13 @@ const kindAmong = (kinds: ReadonlyArray<CoverageKind>): CoverageKind =>
 
 /**
  * The first assigned row whose faces include all of `faces` — the same faces read another way, or a
- * larger feature — and every group listing such a row, in tree order; none where no row does.
+ * larger feature — and every view listing such a row, in tree order; none where no row does.
  */
 const assignmentCovering = (
   groups: ReadonlyArray<PlanSetupView>,
   faces: ReadonlyArray<number>,
   regionsOf: (tag: string) => ReadonlyArray<number>,
-): { row: PlanFeatureRow; groups: Array<PlanSetupView> } | undefined => {
+): { row: PlanFeatureRow; views: Array<PlanSetupView> } | undefined => {
   const around = groups.flatMap((group) =>
     rowsOf(group)
       .filter((row) => coversAll(regionsOf(row.tag), faces))
@@ -90,11 +91,11 @@ const assignmentCovering = (
   if (!first) {
     return undefined
   }
-  return { row: first.row, groups: [...new Set(around.map((each) => each.group))] }
+  return { row: first.row, views: [...new Set(around.map((each) => each.group))] }
 }
 
-/** The groups listing a row that shares any of `faces`. */
-const groupsSharing = (
+/** The views listing a row that shares any of `faces`. */
+const viewsSharing = (
   groups: ReadonlyArray<PlanSetupView>,
   faces: ReadonlyArray<number>,
   regionsOf: (tag: string) => ReadonlyArray<number>,

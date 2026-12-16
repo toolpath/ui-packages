@@ -1,14 +1,14 @@
 /*
-  Where a carried group can land among the groups. The app lists the groups it shows, in tree
-  order, each at its depth, and says which gap the group is in and how deep it wants to go; the
+  Where a carried row — a setup or frame — can land among the rows. The app lists the rows it
+  shows, in tree order, each at its depth, and says which gap the row is in and how deep it wants to go; the
   pointer, the rows and the pixels are the app's. The place that comes to is said back as the
-  tree's own drop — after a group, before one, inside one, or first among the setups — so the rules
+  tree's own drop — after a row, before one, inside one, or first among the setups — so the rules
   of what can land where stay the plan's.
 */
 
 /**
- * Where it would land (MAP48): on a group's row, before it, inside it or after it — the top, middle
- * and bottom of the row — or at the top of the tree, first or last among the setups, with no group
+ * Where it would land (MAP48): on a row's row, before it, inside it or after it — the top, middle
+ * and bottom of the row — or at the top of the tree, first or last among the setups, with no row
  * named.
  */
 export type DropAt =
@@ -16,18 +16,18 @@ export type DropAt =
   | { zone: 'first' | 'last' }
 
 /**
- * A group as the app's list shows it: where it sits, and how many levels of groups it holds. A
- * carried group's own groups are left out of the list; they go where it goes.
+ * A row as the app's list shows it: where it sits, and how many levels of rows it holds. A
+ * carried row's own rows are left out of the list; they go where it goes.
  */
-export interface FlatGroup {
+export interface FlatRow {
   id: string
   parentId: string | null
   depth: number
-  /** Levels of groups below it, which go where it goes: 0 for one with none inside. */
+  /** Levels of rows below it, which go where it goes: 0 for one with none inside. */
   height: number
 }
 
-/** Where the carried group would land: its depth, the group it would be in, and the drop. */
+/** Where the carried row would land: its depth, the row it would be in, and the drop. */
 export interface Projection {
   depth: number
   parentId: string | null
@@ -35,26 +35,26 @@ export interface Projection {
   at: DropAt | null
 }
 
-/** What `projectGroup` is given besides the list. */
-export interface ProjectGroupOptions {
-  /** The carried group. */
+/** What `projectRow` is given besides the list. */
+export interface ProjectRowOptions {
+  /** The carried row. */
   activeId: string
-  /** The gap of the list without it: 0 before the first group, 1 after it, and so on. */
+  /** The gap of the list without it: 0 before the first row, 1 after it, and so on. */
   gap: number
   /** The depth it is dragged to; the place may allow another. */
   wantedDepth: number
-  /** The deepest a group can be (`MAX_DEPTH`). */
+  /** The deepest a row can be, as the app's tree nests them. */
   maxDepth: number
 }
 
 /**
- * Where a carried group would land in the gap `gap`, at the depth nearest `wantedDepth` the place
- * allows: no deeper than one below the group before it, no shallower than the one after it — and
- * no deeper than `maxDepth` with the groups it carries.
+ * Where a carried row would land in the gap `gap`, at the depth nearest `wantedDepth` the place
+ * allows: no deeper than one below the row before it, no shallower than the one after it — and
+ * no deeper than `maxDepth` with the rows it carries.
  */
-export const projectGroup = (
-  items: ReadonlyArray<FlatGroup>,
-  { activeId, gap, wantedDepth, maxDepth }: ProjectGroupOptions,
+export const projectRow = (
+  items: ReadonlyArray<FlatRow>,
+  { activeId, gap, wantedDepth, maxDepth }: ProjectRowOptions,
 ): Projection | null => {
   const active = items.find((item) => item.id === activeId)
   if (!active) {
@@ -73,17 +73,17 @@ export const projectGroup = (
 }
 
 /**
- * The depth nearest `wanted` the carried group, at `index` of the list, can take: no deeper than
- * one below the group before it, nor than `maxDepth` with the groups it carries; no shallower than
- * the group after it.
+ * The depth nearest `wanted` the carried row, at `index` of the list, can take: no deeper than
+ * one below the row before it, nor than `maxDepth` with the rows it carries; no shallower than
+ * the row after it.
  */
 const depthAllowed = (
-  moved: ReadonlyArray<FlatGroup>,
+  moved: ReadonlyArray<FlatRow>,
   index: number,
   wanted: number,
   maxDepth: number,
 ): number => {
-  // The carried group is at `index`, as `projectGroup` placed it.
+  // The carried row is at `index`, as `projectRow` placed it.
   const active = moved[index]!
   const previous = moved[index - 1]
   const next = moved[index + 1]
@@ -93,10 +93,10 @@ const depthAllowed = (
 }
 
 /**
- * The group the place at `index` of the list, at `depth`, is in: the group before it where it is
- * one deeper, else the parent of the nearest group above at that depth — none at the top.
+ * The row the place at `index` of the list, at `depth`, is in: the row before it where it is
+ * one deeper, else the parent of the nearest row above at that depth — none at the top.
  */
-const parentAt = (moved: ReadonlyArray<FlatGroup>, index: number, depth: number): string | null => {
+const parentAt = (moved: ReadonlyArray<FlatRow>, index: number, depth: number): string | null => {
   const previous = moved[index - 1]
   if (depth === 0 || !previous) {
     return null
@@ -104,7 +104,7 @@ const parentAt = (moved: ReadonlyArray<FlatGroup>, index: number, depth: number)
   if (depth > previous.depth) {
     return previous.id
   }
-  // The nearest group above at this depth shares its parent.
+  // The nearest row above at this depth shares its parent.
   const above = moved
     .slice(0, index)
     .reverse()
@@ -113,12 +113,12 @@ const parentAt = (moved: ReadonlyArray<FlatGroup>, index: number, depth: number)
 }
 
 /**
- * The place at `index` of the list, at `depth` in `parentId`, as the tree's drop: after the group
+ * The place at `index` of the list, at `depth` in `parentId`, as the tree's drop: after the row
  * before it in that parent, else before the one after it, else inside the parent — which is the end
  * of it — else first among the setups.
  */
 const dropAtFor = (
-  moved: ReadonlyArray<FlatGroup>,
+  moved: ReadonlyArray<FlatRow>,
   index: number,
   depth: number,
   parentId: string | null,

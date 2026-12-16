@@ -7,8 +7,9 @@ import {
   type PlanDetailsInputs,
   type PlanDetailsPart,
 } from '../../src/details/details'
-import type { Constraints } from '../../src/draft/constraints'
+import { frameIdOf, type Constraints } from '../../src/draft/constraints'
 import { trimmedFeature } from '../trimmed-feature'
+import { setup3, tag, tilting } from '../draft/build'
 
 const up = { x: 0, y: 0, z: 1 }
 const side = { x: 1, y: 0, z: 0 }
@@ -21,12 +22,13 @@ const part = (): PlanDetailsPart => ({
 
 /** One setup, Top, facing up, with `a` assigned in it, and face 3 done under kernel k1. */
 const constraints: Constraints = {
-  setups: [{ id: 's1', name: 'Top', direction: up, features: ['a'], groups: [] }],
+  mayAddSetups: false,
+  setups: [setup3('s1', up, ['a'], { name: 'Top' })],
   done: [3],
   doneKernel: 'k1',
 }
 
-/** Toolpath's plan: one setup facing up, cutting `a`. */
+/** Toolpath's plan: one setup facing up, planned from Top's, cutting `a`. */
 const plan: EnginePlan = {
   planId: 'plan-1',
   jobId: null,
@@ -37,6 +39,7 @@ const plan: EnginePlan = {
     {
       idx: 0,
       direction: up,
+      statedSetup: 0,
       unmachined: [],
       actions: [{ idx: 0, toolName: 'Flat', featureTags: ['a'] }],
     },
@@ -77,23 +80,17 @@ describe('planDetails: the constraints', () => {
   it('lays out the draft, and reads each face as assigned, done or open', () => {
     const { constraints } = planDetails(inputs())
     expect(constraints.setups.map((setup) => setup.name)).toEqual(['Top'])
-    expect(constraints.groups.map((group) => group.id)).toEqual(['s1'])
+    expect(constraints.views.map((view) => view.id)).toEqual(['s1'])
     expect(regions(constraints.coverage?.faces.assigned)).toEqual([1])
     expect(regions(constraints.coverage?.faces.open)).toEqual([2])
     expect(constraints.done).toEqual([3])
     expect(constraints.counts).toEqual({ assigned: 1, done: 1, open: 1 })
   })
 
-  it('gives the features assigned, by tag in lower case, in every group', () => {
+  it('gives the features assigned, by tag in lower case, in every setup', () => {
     const nested = {
       ...constraints,
-      setups: [
-        {
-          ...constraints.setups[0]!,
-          features: [],
-          groups: [{ id: 'g1', name: 'Wall', features: ['A', 'b'], groups: [] }],
-        },
-      ],
+      setups: [tilting('s1', up, ['A', tag('b', side)])],
       kernelVersion: 'k1',
     }
     expect([...planDetails(inputs({ draft: nested })).constraints.assigned]).toEqual(['a', 'b'])
@@ -174,12 +171,16 @@ describe('planDetails: the results', () => {
     expect(results.allClear).toBe(true)
   })
 
-  it('checks the groups of the constraints the plan is of, not a group added since', () => {
-    const added = { id: 's2', name: 'Side', direction: side, features: [], groups: [] }
-    const draft = { ...constraints, setups: [...constraints.setups, added], kernelVersion: 'k1' }
+  it('checks the setups of the constraints the plan is of, not a setup added since', () => {
+    const added = setup3('s2', side, [], { name: 'Side' })
+    const draft = {
+      ...constraints,
+      setups: [...constraints.setups, added],
+      kernelVersion: 'k1',
+    }
     const { results } = planDetails(inputs({ draft }))
     expect(results.confirm).not.toContainEqual(
-      expect.objectContaining({ show: { kind: 'group', setupId: 's2' } }),
+      expect.objectContaining({ show: { kind: 'setup', id: 's2' } }),
     )
   })
 
@@ -198,19 +199,16 @@ describe('planDetails: the confirm checklist', () => {
     features: [analysis.features[0]!],
     directions: { analyzed: [up, side], discovered: [up, side], pending: false },
   }
-  const emptyGroups = (setupId: string, count = 1) => ({
-    kind: 'emptyGroups',
+  const emptySetups = (id: string, count = 1) => ({
+    kind: 'emptySetups',
     severity: 'warning',
     count,
-    show: { kind: 'group', setupId },
+    show: { kind: 'setup', id },
   })
   /** Top, cutting `a`, and Side, which nothing is assigned in and the plan has no setup for. */
   const withSide: Constraints = {
     ...constraints,
-    setups: [
-      ...constraints.setups,
-      { id: 's2', name: 'Side', direction: side, features: [], groups: [] },
-    ],
+    setups: [...constraints.setups, setup3('s2', side, [], { name: 'Side' })],
   }
   const of = (stated: Constraints, overrides: Partial<PlanDetailsInputs> = {}) =>
     planDetails(
@@ -222,7 +220,7 @@ describe('planDetails: the confirm checklist', () => {
       }),
     ).results
 
-  it('is all clear where every frame of the constraints is machined', () => {
+  it('is all clear where every setup of the constraints is machined', () => {
     const results = of(constraints)
     expect(results.confirm).toEqual([
       { kind: 'allMachined', severity: 'ok' },
@@ -231,27 +229,19 @@ describe('planDetails: the confirm checklist', () => {
     expect(results.allClear).toBe(true)
   })
 
-  it('warns of a frame the plan machines nothing in', () => {
+  it('warns of a setup the plan machines nothing in', () => {
     const results = of(withSide)
-    expect(results.confirm).toContainEqual(emptyGroups('s2'))
+    expect(results.confirm).toContainEqual(emptySetups('s2'))
     expect(results.confirm).not.toContainEqual(
-      expect.objectContaining({ show: emptyGroups('s1').show }),
+      expect.objectContaining({ show: emptySetups('s1').show }),
     )
     expect(results.allClear).toBe(false)
   })
 
-  it('reads a frame as machined where the plan machines something in a frame inside it', () => {
+  it('reads a 3+2 setup as machined where the plan machines something in it', () => {
     const tilted: Constraints = {
-      setups: [
-        {
-          id: 's1',
-          name: 'Top',
-          direction: up,
-          process: '3+2',
-          features: [],
-          groups: [{ id: 'tilt', name: 'Tilt', direction: side, features: ['a'], groups: [] }],
-        },
-      ],
+      mayAddSetups: false,
+      setups: [tilting('s1', up, [tag('a', side)], { name: 'Top' })],
       done: [],
       doneKernel: null,
     }
@@ -264,22 +254,22 @@ describe('planDetails: the confirm checklist', () => {
       setups: [{ ...plan.setups[0]!, direction: side }],
     }
     const results = of(tilted, { plan: sidePlan, part: fromSide })
-    expect(results.setups.map((setup) => setup.fromGroup)).toEqual(['tilt'])
-    expect(results.confirm).not.toContainEqual(expect.objectContaining({ kind: 'emptyGroups' }))
+    expect(results.setups.map((setup) => setup.fromSetup)).toEqual(['s1'])
+    expect(results.confirm).not.toContainEqual(expect.objectContaining({ kind: 'emptySetups' }))
     expect(results.allClear).toBe(true)
   })
 
-  it('reads a frame whose setup has no rows as machining nothing', () => {
+  it('reads a setup whose planned setup has no rows as machining nothing', () => {
     const idle: EnginePlan = { ...plan, setups: [{ ...plan.setups[0]!, actions: [] }] }
     const results = of(constraints, { plan: idle })
-    expect(results.setups.map((setup) => [setup.fromGroup, setup.rows.length])).toEqual([['s1', 0]])
-    expect(results.confirm).toContainEqual(emptyGroups('s1'))
+    expect(results.setups.map((setup) => [setup.fromSetup, setup.rows.length])).toEqual([['s1', 0]])
+    expect(results.confirm).toContainEqual(emptySetups('s1'))
     expect(results.allClear).toBe(false)
   })
 
-  it('checks no frame where the plan is not of the constraints as applied', () => {
+  it('checks no setup where the plan is not of the constraints as applied', () => {
     const results = of(withSide, { planIsOfSaved: false })
-    expect(results.confirm).not.toContainEqual(expect.objectContaining({ kind: 'emptyGroups' }))
+    expect(results.confirm).not.toContainEqual(expect.objectContaining({ kind: 'emptySetups' }))
     expect(results.allClear).toBe(true)
   })
 
@@ -310,7 +300,8 @@ describe('planDetails: trimmed features', () => {
     ],
   }
   const assigning: Constraints = {
-    setups: [{ id: 's1', name: 'Top', direction: up, features: ['a', 't'], groups: [] }],
+    mayAddSetups: false,
+    setups: [setup3('s1', up, ['a', 't'], { name: 'Top' })],
     done: [],
     doneKernel: null,
   }
@@ -405,23 +396,38 @@ describe('planDetails: before anything is read', () => {
 
 describe('planDetails: find', () => {
   const { find } = planDetails(inputs())
+  const turned: Constraints = {
+    ...constraints,
+    setups: [tilting('s1', up, [tag('a', side)], { name: 'Top' })],
+  }
+  const tilts = planDetails(
+    inputs({ draft: { ...turned, kernelVersion: 'k1' }, maxTiltOf: () => 90 }),
+  ).find
+  const sideFrame = frameIdOf('s1', side)
 
-  it('looks up a group, its path and an assignment', () => {
-    expect(find.group('s1')?.group.name).toBe('Top')
+  it('looks up a setup or frame, its path and an assignment', () => {
+    expect(find.locate('s1')?.setup?.name).toBe('Top')
     expect(find.path('s1')).toBe('Top')
-    expect(find.assignmentOf('A')).toEqual({ groupId: 's1', tag: 'a' })
+    expect(find.assignmentOf('A')).toEqual({ setupId: 's1', tag: 'a', direction: up })
+    expect(tilts.locate(sideFrame)?.frame?.name).toBe('Frame 1')
+    expect(tilts.path(sideFrame)).toBe('Top › Frame 1')
+    expect(tilts.assignmentOf('a')).toEqual({ setupId: 's1', tag: 'a', direction: side })
   })
 
   it('finds where an assignment from a direction goes, or null where assigning adds a setup', () => {
     expect(find.assignTarget(up)).toBe('s1')
     expect(find.assignTarget(side)).toBeNull()
+    // A 3+2 setup reaches the side with its machine's tilt.
+    expect(tilts.assignTarget(side)).toBe('s1')
   })
 
-  it('says which group or setup of the plan holds a feature', () => {
+  it('says which frame, setup or setup of the plan holds a feature', () => {
     expect(find.holds('s1', 'a')).toBe(true)
     expect(find.holds('s1', 'b')).toBe(false)
     expect(find.holds(0, 'a')).toBe(true)
     expect(find.resultSetup('A')?.idx).toBe(0)
+    expect(tilts.holds(sideFrame, 'a')).toBe(true)
+    expect(tilts.holds('s1', 'a')).toBe(true)
   })
 })
 

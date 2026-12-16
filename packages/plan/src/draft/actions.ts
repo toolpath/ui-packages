@@ -7,56 +7,80 @@ import {
   toggleAssignment,
   assignEdit,
   unmarkAssigned,
-  withAssignment,
+  unmarkRegions,
 } from './assign'
 import {
-  addGroup,
-  addSetup,
-  currentFor,
-  findPlaced,
-  groupsFromPlan,
-  frameFacing,
-  isIndexed,
-  MAX_SETUPS,
-  moveFeature,
-  moveGroup,
-  moveWithin,
-  parseDirections,
-  assignedGroupByTag,
+  addedSetup,
+  addFeatures,
   assignedIn,
+  assignedSetupByTag,
   assignmentsWhere,
-  placedGroups,
-  planFromResults,
+  assignTargetOf,
+  currentFor,
+  directionTwice,
+  frameDirectionsOf,
+  framesOf,
+  frameIdOf,
+  idsOf,
+  isTagFeature,
+  limitPassed,
+  locate,
+  move,
+  moveFeatures,
+  moveWithin,
+  newDirectionTwice,
+  newlyOutOfReach,
   removeFromPlan,
-  renameGroup,
-  sameDirection,
-  setSetupProcess,
-  setOrientation,
+  rename,
+  roomForSetup,
+  setDirection,
+  setMachine,
+  setProcess,
+  setToolCrib,
+  setupReaches,
+  setViseGrip,
+  setWorkholding,
+  statedFrom,
+  tiltOf,
   unassignFeature,
+  reframed,
+  isDirection,
+  matchDirection,
+  copyDirection,
+  type AssignedFeature,
   type Constraints,
+  type CribLibrary,
+  type DraftFeature,
   type DraftSetup,
   type Edited,
-  type Landing,
-  type AssignedFeature,
+  type FeaturePlace,
+  type FeatureRef,
+  type FrameRef,
+  type Located,
+  type MachineProcess,
+  type PlanMadeFrom,
   type PlannedSetup,
   type PlanRules,
   type SetupProcess,
+  type ViseGrip,
+  type Workholding,
+  tagsOf,
 } from './constraints'
 import {
   assignRegionsEdit,
   editFeatureEdit,
   openRegionsEdit,
   keptToRegionRules,
+  withoutRegionsEdit,
   withTrimmedAsOwn,
   customFeaturesOf,
   unassignCustomEdit,
   adoptEdit,
   ignoreRegionsEdit,
-  type FeatureRef,
 } from './custom'
 import { leftoverCut } from './pieces'
 import { setThreadsEdit, type StatedThread } from '../holes/threads'
-import { groupRef, GONE, MAX_DEPTH, type Refusal, type Refused, TOO_DEEP } from './refusals'
+import { draftRef, GONE, NOT_AN_ACTION, type Refusal, type Refused } from './refusals'
 
 /*
   Every edit a person can make to a plan, as one closed list (`DraftAction`), carried out by one
@@ -68,67 +92,132 @@ import { groupRef, GONE, MAX_DEPTH, type Refusal, type Refused, TOO_DEEP } from 
   An action carries everything it needs, ids for anything it makes included, so applying it to the
   same draft gives the same plan. Nothing here throws on typed input. An action that can't be made
   answers `{ refused }`, a `Refusal` the app words for the person; one that changes nothing answers
-  the draft as it was.
+  the draft as it was. A setup edit names the setup; a feature edit names a setup and, where it
+  needs one, the direction a feature is cut from there — a frame (`FrameRef`), which is never
+  stored. Groups are no target: they follow from the setups (`setupGroupsOf`).
 */
 
 /**
- * One edit to a plan's constraints: its setups, groups, assignments and done faces. Every id an
- * action names for something it makes must be new to the draft, even where the edit ends up not
- * needing it; ids from `crypto.randomUUID()` are. `direction` on a feature is the direction that
- * reading of it was read from, as the part's features name it: the package can't check it.
+ * One edit to a plan's constraints: its setups, their features and done faces, and whether
+ * Toolpath may add setups. Every id an action names for something it makes must be new to the
+ * draft, even where the edit ends up not needing it; ids from `crypto.randomUUID()` are.
+ * `direction` on a feature is the direction that reading of it was read from, as the part's
+ * features name it: the package can't check it.
  */
 export type DraftAction =
   /**
-   * A group inside another, at the end (`addGroup`). `id` is the new group's; `workId` is for the
-   * group the parent's own work moves into, where the parent held no groups yet.
+   * A setup held in `direction`, stating nothing, at `index` among the setups (last where absent),
+   * copying the machine, crib, workholding and process of the setup before it — first, the app's
+   * defaults (`PlanRules.defaults`, `addedSetup`).
    */
-  | { kind: 'addGroup'; parentId: string; id: string; workId: string }
-  | { kind: 'renameGroup'; id: string; name: string }
+  | { kind: 'addSetup'; direction: PlanDirection; id: string; index?: number }
+  | { kind: 'rename'; id: string; name: string }
   /**
-   * What Delete removes: groups — setups too — with all they hold, and assigned features, each
-   * taken out of the group named (`setupId`). With every setup named, it is Remove all: Toolpath
-   * plans the part as it would. Groups gone already are passed over.
+   * What Delete removes: setups with all they state, frames (`frameIdOf`) with their features — the
+   * frame itself too — and assigned features, each taken out of the setup named. Those gone already
+   * are passed over.
    */
-  | { kind: 'remove'; groups: ReadonlyArray<string>; features?: ReadonlyArray<AssignedFeature> }
-  /** A group dropped somewhere in the tree (`moveGroup`). */
-  | { kind: 'moveGroup'; id: string; to: Landing }
-  /** A group moved `by` whole places up (negative) or down among the groups beside it. */
+  | { kind: 'remove'; ids: ReadonlyArray<string>; features?: ReadonlyArray<AssignedFeature> }
+  /** A setup dropped at a place among the setups (`move`). */
+  | { kind: 'move'; id: string; index: number }
+  /** A setup moved `by` whole places up (negative) or down among the setups. */
   | { kind: 'moveWithin'; id: string; by: number }
-  /** A setup facing a direction no setup or orientation faces yet, last. */
-  | { kind: 'addSetup'; direction: PlanDirection; id: string }
-  /** Hold a setup 3+1 or 3+2, or 3 axis (`null`). */
-  | { kind: 'setProcess'; setupId: string; process: SetupProcess | null }
-  /** Make a group an orientation facing `direction`, or follow its parent again (`null`). */
-  | { kind: 'setOrientation'; groupId: string; direction: PlanDirection | null }
   /**
-   * A click on the part in an open group (`toggleAssignment`), or an assignment into a group named
-   * (`assignEdit`): the feature assigned there — or, assigned there already, taken out.
+   * A setup's machine, given the processes it runs (`setMachine`); its tilt is the rules'
+   * (`PlanRules.maxTiltOf`), none for no machine: refused where it no longer reaches the setup's
+   * features (`beyondTilt`).
    */
-  | { kind: 'assignInto'; tag: string; direction: PlanDirection; groupId: string }
+  | {
+      kind: 'setMachine'
+      setupId: string
+      machineProfileId: string
+      processes: ReadonlyArray<MachineProcess>
+    }
+  | { kind: 'setToolCrib'; setupId: string; toolCrib: ReadonlyArray<CribLibrary> }
+  /** Whether Toolpath may add setups, in any direction, after the plan's own. */
+  | { kind: 'setMayAddSetups'; mayAddSetups: boolean }
   /**
-   * Machine a feature from its direction (`assignEdit`): assigned in the group facing that way, or
-   * in a new setup facing it — or, assigned in that direction's groups already, let go. `newId` is
-   * that setup's.
+   * A setup's workholding, given the processes its machine runs (`setWorkholding`): held other than
+   * in a vise, its vise grip goes.
    */
-  | { kind: 'assignFrom'; tag: string; direction: PlanDirection; newId: string }
+  | {
+      kind: 'setWorkholding'
+      setupId: string
+      workholding: Workholding
+      processes: ReadonlyArray<MachineProcess>
+    }
+  /** A vise setup's grip, in millimetres (`setViseGrip`). */
+  | { kind: 'setViseGrip'; setupId: string; viseGrip: ViseGrip }
+  /** A setup's process, given the processes its machine runs (`setProcess`). */
+  | {
+      kind: 'setProcess'
+      setupId: string
+      process: SetupProcess
+      processes: ReadonlyArray<MachineProcess>
+    }
+  /** A setup's workholding orientation (`setDirection`). */
+  | { kind: 'setDirection'; setupId: string; direction: PlanDirection }
   /**
-   * A feature's row dropped on a group (`moveFeature`): assigned there, or in the first group in
-   * it cut from its direction, as any assignment is (`withAssignment`).
+   * Features stated in a setup, each from its direction (absent, the setup's): features the
+   * person picked, read from directions the setup reaches (`addFeatures`), each leaving wherever
+   * else it was stated. Their faces leave every other feature of the plan (Take Over), what's left
+   * of one staying where it was as one of its setup's own, as `adopt` takes them — or, with
+   * `share` (Keep Both), stay there too, so overlapping faces are cut from both — and are no
+   * longer done.
    */
-  | { kind: 'moveFeature'; tag: string; direction: PlanDirection; groupId: string }
+  | {
+      kind: 'addFeatures'
+      setupId: string
+      features: ReadonlyArray<DraftFeature>
+      share?: boolean
+    }
+  /** Features stated elsewhere moved into a setup, each keeping its direction (`moveFeatures`). */
+  | { kind: 'moveFeatures'; features: ReadonlyArray<FeaturePlace>; setupId: string }
   /**
-   * A pick among the features a click in a group read (`chooseReading`): `reading` meant instead
-   * of `tag`, which a left click assigned (`target: 'assign'`) or left in the group (`'add'`), or
-   * a right click took out (`'takeOut'`), in `groupId`. Where the click's edit no longer stands —
-   * Undo, Discard — it is made again first, in the same step. Needs the plan as saved. A group
-   * gone since — Undo — changes nothing.
+   * A setup made frames of a 3+2 setup: every feature of setup `id` moved into `setupId`, each
+   * keeping the direction it is cut from (one with none, setup `id`'s), and setup `id` taken out,
+   * its machine, crib and workholding with it. Refused (`notAnAction`) onto itself, onto a setup
+   * that is not 3+2, or for a setup stating no features, which would only be taken out.
+   */
+  | { kind: 'joinSetup'; id: string; setupId: string }
+  /**
+   * An empty frame of a 3+2 setup, cut from `direction` made unit length — the setup's own where
+   * within 0.1° of it — after its others. Refused (`notAnAction`) on a setup that is not 3+2, or at
+   * a direction within 0.1° of a frame it has (`matchDirection`).
+   */
+  | { kind: 'addFrame'; setupId: string; direction: PlanDirection }
+  /**
+   * An empty frame turned from `from` to `to`, in its place, each matched as `addFrame` matches a
+   * direction. Refused (`notAnAction`) where the frame holds features, or the setup has a frame at
+   * `to` already; `gone` where it has none at `from`.
+   */
+  | { kind: 'setFrameDirection'; setupId: string; from: PlanDirection; to: PlanDirection }
+  /**
+   * A click on the part in an open frame of a setup (`toggleAssignment`), or an assignment into a
+   * setup named (`assignEdit`): the feature stated there, from its `direction` — or, stated there
+   * already, taken out.
+   */
+  | { kind: 'assignInto'; tag: string; direction: PlanDirection; setupId: string }
+  /**
+   * Machine a feature from its direction (`assignEdit`): stated in the first setup reaching that
+   * way, or in a new setup held that way (`id`, made as `addSetup` makes one, last) — or, stated
+   * there already, let go.
+   */
+  | { kind: 'assignFrom'; tag: string; direction: PlanDirection; id: string }
+  /**
+   * A pick among the features a click in a frame read (`chooseReading`): `reading` meant instead
+   * of `tag`, which a left click assigned (`target: 'assign'`) or left in the setup (`'add'`), or
+   * a right click took out (`'takeOut'`), in the frame of `setupId` facing `direction`. Where the
+   * click's edit no longer stands — Undo, Discard — it is made again first, in the same step. Needs
+   * the plan as saved. A setup gone since — Undo — changes nothing.
    */
   | {
       kind: 'chooseAssignReading'
       tag: string
       target: 'assign' | 'add' | 'takeOut'
       reading: string
-      groupId: string
+      setupId: string
+      direction: PlanDirection
     }
   /**
    * A pick among the features a Mark done click read: `tag` done instead of what the click took
@@ -137,12 +226,16 @@ export type DraftAction =
    */
   | { kind: 'chooseDoneReading'; tag: string; click: DoneAs }
   /**
-   * Start from Toolpath's plan, on a plan with no groups: groups facing each of its setups
-   * (`groupsFromPlan`), and with `assignments` every feature assigned where it was planned
-   * (`planFromResults`), trimmed ones too, its faces no longer done. With `checks`, nothing the
-   * checklist would block is stated: such a feature is left open and such a group left out, for
-   * Toolpath to plan. New groups' ids are `idSeed`, `-` and a count: no `:`, which an app may use to
-   * join an id with other keys.
+   * Start from Toolpath's plan, on a draft with no setups: a setup for each of its setups
+   * (`setupsFromPlan`), each with the machine, crib and workholding it was planned with
+   * (`madeFrom`), and with `assignments` every feature stated where it was planned, from the
+   * direction it was planned from (`planFromResults`), trimmed ones too, its faces no longer done.
+   * Whether Toolpath may add setups stays as the draft has it. Refused (`directionsJoined`) where
+   * two of the plan's groups come to be one and that passes over a setup of it. With `checks`,
+   * nothing the checklist would block is stated: such a feature is left open and such a setup left
+   * out, for Toolpath to plan, and so is the later of two setups that then are held one way in a
+   * group, or one past the plan's limit, its features left open. New ids are `idSeed`, `-` and a
+   * count.
    */
   | {
       kind: 'fromPlan'
@@ -150,19 +243,24 @@ export type DraftAction =
       assignments: boolean
       idSeed: string
       /**
+       * What the plan was made from: the setups sent (the plan as saved), whose settings each of
+       * its setups takes by its stated setup, and the part's own machine and crib for a plan of none.
+       */
+      madeFrom: PlanMadeFrom
+      /**
        * Features the plan cut as stated by region: no features of the part's, so on a part with a
-       * `preparationId` each is assigned as one of its group's own, its regions and type as the plan
+       * `preparationId` each is stated as one of its setup's own, its regions and type as the plan
        * cut them (`withTrimmedAsOwn`); on one without, by its tag.
        */
       trimmed?: ReadonlyArray<TrimmedCut>
       /**
-       * What the checklist reads of the part (`planChecks`). Optional only so earlier callers keep
-       * compiling: left out, what the checklist would block is stated as planned.
+       * What the checklist reads of the part (`planChecks`). Left out, what the checklist would
+       * block is stated as planned.
        */
       checks?: CheckContext
     }
   /**
-   * Pins of features the plan cut, a draft held from before, made their groups' own as `fromPlan`
+   * Pins of features the plan cut, a draft held from before, made their setups' own as `fromPlan`
    * makes them; their faces no longer done. Changes nothing on a part with no `preparationId`.
    */
   | { kind: 'trimmedAsOwn'; trimmed: ReadonlyArray<TrimmedCut> }
@@ -172,44 +270,49 @@ export type DraftAction =
   | { kind: 'markDone'; regions: ReadonlyArray<number> }
   | { kind: 'unmarkDone'; regions: ReadonlyArray<number> }
   /**
-   * Regions assigned to a group as one feature of its own; `share` keeps
-   * them in other frames' features too (Keep Both), else they leave them (Take Over).
+   * Regions stated in a setup, from `direction`, as one feature of its own; `share` keeps them in
+   * other setups' features too (Keep Both), else they leave them (Take Over).
    */
-  | { kind: 'assignRegions'; groupId: string; regions: ReadonlyArray<number>; share: boolean }
+  | {
+      kind: 'assignRegions'
+      setupId: string
+      direction: PlanDirection
+      regions: ReadonlyArray<number>
+      share: boolean
+    }
   /**
-   * A feature's regions replaced, as one of the group's own; none lets it go. With `into`, another
-   * group of its frame, the edited feature moves there (D-18).
+   * A feature's regions replaced, as one of the setup's own; none lets it go. With `into`, another
+   * setup, the edited feature moves there, from the same direction (D-18).
    */
   | {
       kind: 'editFeature'
-      groupId: string
+      setupId: string
       feature: FeatureRef
       regions: ReadonlyArray<number>
       into?: string
     }
-  /** One of a group's own features let go. */
-  | { kind: 'unassignCustom'; groupId: string; index: number }
-  /** Regions open: in no feature, not done, for Toolpath to decide; with `groupId`, out of that group's only. */
-  | { kind: 'openRegions'; regions: ReadonlyArray<number>; groupId?: string }
+  /** One of a setup's own features let go, by its place among the setup's features. */
+  | { kind: 'unassignCustom'; setupId: string; index: number }
   /**
-   * Adopt's Confirm, one step: features read from the group's direction
-   * pinned there, others taken out of it; `share` keeps pinned regions in other frames' features
-   * too (Keep Both), else they leave them (Take Over).
+   * Regions open: in no feature, not done, for Toolpath to decide; with `frame`, out of the
+   * features cut from that frame's direction in its setup only.
+   */
+  | { kind: 'openRegions'; regions: ReadonlyArray<number>; frame?: FrameRef }
+  /**
+   * Adopt's Confirm, one step: features pinned in a setup, each from the direction it is read from
+   * (else `direction`, the frame's), others taken out of it; `share` keeps pinned regions in other
+   * setups' features too (Keep Both), else they leave them (Take Over).
    */
   | {
       kind: 'adopt'
-      groupId: string
+      setupId: string
+      direction: PlanDirection
       pin: ReadonlyArray<string>
       takeOut: ReadonlyArray<FeatureRef>
       share: boolean
     }
   /** The tray's Ignore Confirm, one step: regions ignored, others no longer. */
   | { kind: 'ignoreRegions'; ignore: ReadonlyArray<number>; unignore: ReadonlyArray<number> }
-  /**
-   * Whether Toolpath may add setups after the stated ones: in any direction (`null`), or in none
-   * (`[]`).
-   */
-  | { kind: 'setAdditionalDirections'; directions: ReadonlyArray<PlanDirection> | null }
   /**
    * Holes given one thread, or made plain (`threading: null`), each by its regions: whatever was
    * stated over any of those regions goes. Stamped with the part's `preparationId`, without which
@@ -228,17 +331,25 @@ type TrimmedCut = Pick<TrimmedFeature, 'featureTag' | 'featureType' | 'regionIdx
 
 /** Every kind of action, in the order `actionsFor` lists them. */
 export const DRAFT_ACTION_KINDS: ReadonlyArray<DraftActionKind> = [
-  'addGroup',
-  'renameGroup',
-  'remove',
-  'moveGroup',
-  'moveWithin',
   'addSetup',
+  'rename',
+  'remove',
+  'move',
+  'moveWithin',
+  'setMachine',
+  'setToolCrib',
+  'setMayAddSetups',
+  'setWorkholding',
+  'setViseGrip',
   'setProcess',
-  'setOrientation',
+  'setDirection',
+  'addFeatures',
+  'moveFeatures',
+  'joinSetup',
+  'addFrame',
+  'setFrameDirection',
   'assignInto',
   'assignFrom',
-  'moveFeature',
   'unassign',
   'markDone',
   'unmarkDone',
@@ -252,7 +363,6 @@ export const DRAFT_ACTION_KINDS: ReadonlyArray<DraftActionKind> = [
   'adopt',
   'ignoreRegions',
   'trimmedAsOwn',
-  'setAdditionalDirections',
   'setThreads',
 ]
 
@@ -262,8 +372,9 @@ export const DRAFT_ACTION_KINDS: ReadonlyArray<DraftActionKind> = [
  */
 export interface DraftFacts {
   /**
-   * An assignment's: the person's assignments it let go, because it covers every face of each. By
-   * tag.
+   * An assignment's: the person's assignments it let go, because it covers every face of each —
+   * or, `addFeatures` taking over, because it took any of them: what's left of one is a feature of
+   * its setup's own now. By tag; a setup's own features it trimmed have none, and are not here.
    */
   replaced: ReadonlyArray<string>
   /**
@@ -272,9 +383,9 @@ export interface DraftFacts {
    * what it marks done, so the faces it gives back are not here.
    */
   unmarked: ReadonlyArray<number>
-  /** Marking done's: the assignments it let go, each with the group it was in. */
+  /** Marking done's: the assignments it let go, each with the setup it was in. */
   unassigned: ReadonlyArray<AssignedFeature>
-  /** An assignment's: a setup was added for it, facing its way. */
+  /** An assignment's: a setup was added for it, held its way. */
   added: boolean
 }
 
@@ -288,10 +399,7 @@ const NO_FACTS: DraftFacts = Object.freeze({
   added: false,
 })
 
-const TOO_MANY: Refusal = { kind: 'tooManySetups', max: MAX_SETUPS }
-const OTHER_WAY: Refusal = { kind: 'otherWay' }
 const TAKEN: Refusal = { kind: 'idTaken' }
-const NOT_AN_ACTION: Refusal = { kind: 'notAnAction' }
 const NEEDS_SAVED: Refusal = { kind: 'needsSaved' }
 const NOT_EMPTY: Refusal = { kind: 'notEmpty' }
 const NO_TOOL: Refusal = { kind: 'noTool' }
@@ -301,9 +409,9 @@ const NO_TOOL: Refusal = { kind: 'noTool' }
  * Toolpath plans no pass for (`PlanRules.unplannable`).
  */
 const ASSIGNING: ReadonlySet<DraftActionKind> = new Set([
+  'addFeatures',
   'assignInto',
   'assignFrom',
-  'moveFeature',
   'chooseAssignReading',
   'adopt',
 ])
@@ -318,23 +426,43 @@ const assignmentsUnplannable = (
   if (!unplannable) {
     return false
   }
-  const had = assignedGroupByTag(before.setups)
-  return [...assignedGroupByTag(after.setups).keys()].some(
+  const had = assignedSetupByTag(before.setups)
+  return [...assignedSetupByTag(after.setups).keys()].some(
     (tag) => !had.has(tag) && unplannable(tag),
   )
 }
 
 /**
+ * A feature `after` states from a direction its setup does not reach that `before` did not state
+ * so, as `beyondTilt` (`newlyOutOfReach`); null where none. Each setup reaches as its machine
+ * tilts (`PlanRules.maxTiltOf`).
+ */
+const newlyBeyondTilt = (
+  before: Constraints,
+  after: Constraints,
+  rules: Pick<PlanRules, 'maxTiltOf'>,
+): Refusal | null => {
+  const [found] = newlyOutOfReach(before.setups, after.setups, rules.maxTiltOf)
+  return found
+    ? { kind: 'beyondTilt', setup: draftRef(found.setup), direction: found.direction }
+    : null
+}
+
+/**
  * Carry out one action on a draft: the draft after it, every other part of it as it was, or why it
- * can't be made. `rules` reads the part: a feature's faces, and the kernel that numbers them.
+ * can't be made. `rules` reads the part — a feature's faces, and the kernel that numbers them — and
+ * gives the app's defaults for a setup an edit adds first, and how far each machine tilts.
  *
  * An assignment is what assigning is in Toolpath's own app: the person's assignments it covers are
  * let go, and its faces are no longer done; assigning a feature where it is assigned already lets
  * it go, as a click there does. Marking done faces lets go of every assignment they cover. An
- * unassign of what is assigned nowhere, and a reorder past the end, change nothing. Where the
- * functions in `constraints` would quietly change nothing — a group too deep, a group gone — this
- * refuses, saying why. `saved`, the plan as saved, is what the two picks among a click's readings
- * put back; `nextSession` passes it.
+ * unassign of what is assigned nowhere, and a reorder past the end, change nothing. Any edit that
+ * would pass the limits is refused (`limitPassed`); so is any that would state a feature
+ * from a direction its setup does not reach (`beyondTilt`), and any that would hold a direction
+ * twice in one group — groups joined by a setup's machine, crib, workholding or place changed or
+ * by one taken out, as much as a setup turned or added: `directionTaken` naming the setup held so
+ * already where the edit touched the other, else `directionsJoined`. `saved`, the plan as saved, is
+ * what the two picks among a click's readings put back; `nextSession` passes it.
  */
 export const applyDraftAction = <T extends Constraints>(
   draft: T,
@@ -345,45 +473,71 @@ export const applyDraftAction = <T extends Constraints>(
   if (typeof action !== 'object' || action === null) {
     return { refused: NOT_AN_ACTION }
   }
-  const result = carryOut({ draft, rules, saved }, action)
-  if ('refused' in result) {
-    return result
+  const carried = carryOut({ draft, rules, saved }, action)
+  if ('refused' in carried) {
+    return carried
   }
+  // Every 3+2 setup keeps a frame for each direction it cuts from; one emptied goes.
+  const result = { ...carried, draft: framed(draft, carried.draft) }
   if (ASSIGNING.has(action.kind) && assignmentsUnplannable(draft, result.draft, rules)) {
     return { refused: NO_TOOL }
   }
+  const limit = limitPassed(result.draft.setups)
+  if (limit) {
+    return { refused: limit }
+  }
+  const beyond = newlyBeyondTilt(draft, result.draft, rules)
+  if (beyond) {
+    return { refused: beyond }
+  }
+  const twice = newDirectionTwice(draft.setups, result.draft.setups)
+  if (twice) {
+    const touched = touchedSetups(action)
+    const [first, second] = twice.map((each) => ({
+      ref: draftRef(each),
+      touched: touched.has(each.id),
+    }))
+    return {
+      refused:
+        first!.touched !== second!.touched
+          ? { kind: 'directionTaken', setup: first!.touched ? second!.ref : first!.ref }
+          : { kind: 'directionsJoined', setup: first!.ref, other: second!.ref },
+    }
+  }
   const unmarked =
     action.kind === 'chooseDoneReading' ? [] : doneNoLonger(draft, result.draft, rules)
-  // Every edit, the region ones and main's alike, leaves the draft to the region rules.
-  const kept = keptToRegionRules(
+  // Every edit, the region ones and the rest alike, leaves the draft to the region rules.
+  const kept = framed(
     draft,
-    result.draft,
-    rules.regionsOf,
-    leftoverCut(result.draft.setups, rules),
-  ) as T
-  return {
-    draft: withAddedLimit(draft, kept, rules),
-    facts: { ...NO_FACTS, ...result.facts, unmarked },
-  }
+    keptToRegionRules(
+      draft,
+      result.draft,
+      rules.regionsOf,
+      leftoverCut(rules),
+      action.kind === 'addFeatures' && action.share === true,
+    ) as T,
+  )
+  return { draft: kept, facts: { ...NO_FACTS, ...result.facts, unmarked } }
 }
 
 /**
- * The draft `after` an edit, with its limit on the directions Toolpath may add setups in. Once it
- * states no setup there is none: with none, Toolpath must add them. Its first setup starts with
- * Toolpath adding none, on a part whose analysis numbers its regions, since only a plan spec can
- * say so; a draft that states setups already keeps what it says.
+ * The draft after an action with every setup's frames stored, a frame that lost its last feature
+ * gone (`reframed`): itself where none changes.
  */
-const withAddedLimit = <T extends Constraints>(
-  before: Constraints,
-  after: T,
-  rules: Pick<PlanRules, 'preparationId'>,
-): T => {
-  if (after.setups.length === 0) {
-    return after.additionalDirections ? { ...after, additionalDirections: null } : after
-  }
-  return before.setups.length === 0 && !after.additionalDirections && rules.preparationId
-    ? { ...after, additionalDirections: [] }
-    : after
+const framed = <T extends Constraints>(before: Constraints, draft: T): T => {
+  const setups = draft.setups.map((setup) =>
+    reframed(
+      before.setups.find((each) => each.id === setup.id),
+      setup,
+    ),
+  )
+  return setups.every((setup, at) => setup === draft.setups[at]) ? draft : { ...draft, setups }
+}
+
+/** The setups an action names. */
+const touchedSetups = (action: DraftAction): Set<string> => {
+  const { id, setupId } = action as { id?: unknown; setupId?: unknown }
+  return new Set([id, setupId].filter((each): each is string => typeof each === 'string'))
 }
 
 /** The regions `before` marks done and `after` does not, ascending. */
@@ -421,7 +575,7 @@ type CarryOut<K extends DraftActionKind> = <T extends Constraints>(
   action: ActionOf<K>,
 ) => Outcome<T>
 
-/** Where `assignEdit` assigns: a group named, or the group facing a direction. */
+/** Where `assignEdit` assigns: a frame named, or the setup reaching a direction. */
 type AssignAt = Parameters<typeof assignEdit>[2]
 
 /** The draft with new constraints, everything else of it as it was. */
@@ -445,7 +599,7 @@ const withRegionEdit = <T extends Constraints>(
   edited: Constraints | Refused,
 ): Outcome<T> => ('refused' in edited ? edited : withConstraints(draft, edited))
 
-/** Whether untyped code's feature is a `FeatureRef`: a tag, or a place among a group's own. */
+/** Whether untyped code's feature is a `FeatureRef`: a tag, or a place among a setup's features. */
 const isFeatureRef = (value: unknown): value is FeatureRef =>
   typeof value === 'object' &&
   value !== null &&
@@ -453,13 +607,21 @@ const isFeatureRef = (value: unknown): value is FeatureRef =>
     ? typeof value.tag === 'string'
     : 'custom' in value && Number.isInteger(value.custom))
 
-/** Whether the draft has a setup or group with this id. */
-const holds = (draft: Constraints, id: string): boolean =>
-  findPlaced(draft.setups, id) !== undefined
+/** Whether untyped code's features are a list of `DraftFeature`s. */
+const areFeatures = (value: unknown): value is ReadonlyArray<DraftFeature> =>
+  Array.isArray(value) &&
+  value.every(
+    (feature: unknown) =>
+      typeof feature === 'object' &&
+      feature !== null &&
+      ('tag' in feature
+        ? typeof feature.tag === 'string'
+        : 'custom' in feature && typeof feature.custom === 'object' && feature.custom !== null),
+  )
 
-/** Whether any of these ids is in the draft already, or named twice. */
-const anyTaken = (draft: Constraints, ...ids: Array<string>): boolean =>
-  ids.some((id) => holds(draft, id)) || new Set(ids).size < ids.length
+/** Whether an id is a string, not in the draft already. */
+const idTaken = (draft: Constraints, id: string): boolean =>
+  typeof id !== 'string' || idsOf(draft.setups).has(id)
 
 /** An assignment as `assignEdit` makes it, with what it did. */
 const assigned = <T extends Constraints>(
@@ -472,174 +634,181 @@ const assigned = <T extends Constraints>(
     return assignment
   }
   return withConstraints(draft, assignment.intent, {
-    facts: {
-      replaced: assignment.replaced,
-      added: assignment.added,
-    },
+    facts: { replaced: assignment.replaced, added: assignment.added },
   })
 }
 
-/** `addGroup`: a group inside another — unless the parent is gone or too deep, or an id taken. */
-const applyAddGroup = <T extends Constraints>(
-  { draft, rules }: Editing<T>,
-  action: ActionOf<'addGroup'>,
-): Outcome<T> => {
-  const parent = findPlaced(draft.setups, action.parentId)
-  if (!parent) {
-    return { refused: GONE }
-  }
-  if (parent.depth >= MAX_DEPTH) {
-    return { refused: TOO_DEEP }
-  }
-  if (anyTaken(draft, action.id, action.workId)) {
-    return { refused: TAKEN }
-  }
-  const { parentId, id, workId } = action
-  const setups = addGroup(draft.setups, { parentId, id, workId, nameGroup: rules.nameGroup })
-  return withSetups(draft, setups)
-}
-
-/** `renameGroup`: a group renamed, unless it is gone. */
-const applyRenameGroup = <T extends Constraints>(
-  { draft }: Editing<T>,
-  action: ActionOf<'renameGroup'>,
-): Outcome<T> => {
-  if (!holds(draft, action.id)) {
-    return { refused: GONE }
-  }
-  return withSetups(draft, renameGroup(draft.setups, action.id, action.name))
-}
-
-/** `remove`: the assignments named let go, then the groups named removed, any gone passed over. */
+/** `remove`: the assignments named let go, then what the ids name removed, any gone passed over. */
 const applyRemove = <T extends Constraints>(
   { draft }: Editing<T>,
   action: ActionOf<'remove'>,
-): Outcome<T> => {
-  if (!Array.isArray(action.groups)) {
-    return { refused: NOT_AN_ACTION }
-  }
-  return withSetups(
-    draft,
-    removeFromPlan(draft.setups, {
-      features: action.features ?? [],
-      groups: action.groups.filter((id) => holds(draft, id)),
-    }),
-  )
-}
+): Outcome<T> =>
+  Array.isArray(action.ids)
+    ? withSetups(
+        draft,
+        removeFromPlan(draft.setups, { features: action.features ?? [], ids: action.ids }),
+      )
+    : { refused: NOT_AN_ACTION }
 
-/** `moveGroup`: a group dropped in the tree — unless it is gone. */
-const applyMoveGroup = <T extends Constraints>(
-  { draft }: Editing<T>,
-  action: ActionOf<'moveGroup'>,
-): Outcome<T> => {
-  if (!holds(draft, action.id)) {
-    return { refused: GONE }
-  }
-  return withEdited(draft, moveGroup(draft.setups, { id: action.id, to: action.to }))
-}
-
-/** `moveWithin`: a group moved a whole number of places among the groups beside it. */
-const applyMoveWithin = <T extends Constraints>(
-  { draft }: Editing<T>,
-  action: ActionOf<'moveWithin'>,
-): Outcome<T> => {
-  if (!holds(draft, action.id)) {
-    return { refused: GONE }
-  }
-  if (!Number.isInteger(action.by)) {
-    return { refused: { kind: 'notWholeMove' } }
-  }
-  return withSetups(draft, moveWithin(draft.setups, action.id, action.by))
-}
-
-/** `addSetup`: a setup facing a new direction, last — unless the plan is full, or the id taken. */
-const applyAddSetup = <T extends Constraints>(
-  { draft, rules }: Editing<T>,
-  action: ActionOf<'addSetup'>,
-): Outcome<T> => {
-  const facing = frameFacing(draft.setups, action.direction)
-  if (facing) {
-    return { refused: { kind: 'directionTaken', group: groupRef(facing) } }
-  }
-  if (draft.setups.length >= MAX_SETUPS) {
-    return { refused: TOO_MANY }
-  }
-  if (anyTaken(draft, action.id)) {
-    return { refused: TAKEN }
-  }
-  return withSetups(draft, addSetup(draft.setups, action.direction, action.id, rules.nameGroup))
-}
-
-/** `setProcess`: a setup's hold set — unless it is gone, or the id is not a setup's. */
-const applySetProcess = <T extends Constraints>(
-  { draft }: Editing<T>,
-  action: ActionOf<'setProcess'>,
-): Outcome<T> => {
-  if (!draft.setups.some((setup) => setup.id === action.setupId)) {
-    return { refused: holds(draft, action.setupId) ? { kind: 'holdOnlySetup' } : GONE }
-  }
-  const process = action.process ?? undefined
-  return withEdited(draft, setSetupProcess(draft.setups, action.setupId, process))
-}
-
-/** `setOrientation`: a group made an orientation, or following again. */
-const applySetOrientation = <T extends Constraints>(
-  { draft }: Editing<T>,
-  action: ActionOf<'setOrientation'>,
-): Outcome<T> => {
-  if (!holds(draft, action.groupId)) {
-    return { refused: GONE }
-  }
-  return withEdited(draft, setOrientation(draft.setups, action.groupId, action.direction))
+/** The tags `before` states that `after` states nowhere, each once, in order. */
+const tagsGone = (
+  before: ReadonlyArray<DraftSetup>,
+  after: ReadonlyArray<DraftSetup>,
+): Array<string> => {
+  const left = new Set(after.flatMap(tagsOf).map(tagKey))
+  return [...new Set(before.flatMap(tagsOf))].filter((tag) => !left.has(tagKey(tag)))
 }
 
 /**
- * `assignInto`: a feature assigned in a group facing its way, or taken out where assigned there.
+ * `addFeatures`: features stated in a setup, their faces no longer done. Taking over, those faces
+ * leave every other feature of the plan first, as `adopt`'s do; with `share` the others keep them.
  */
+const applyAddFeatures = <T extends Constraints>(
+  { draft, rules }: Editing<T>,
+  action: ActionOf<'addFeatures'>,
+): Outcome<T> => {
+  if (!areFeatures(action.features)) {
+    return { refused: NOT_AN_ACTION }
+  }
+  const share = action.share === true
+  const regions = action.features.flatMap((feature) => [
+    ...(isTagFeature(feature) ? rules.regionsOf(feature.tag) : feature.custom.regions),
+  ])
+  const added = addFeatures(
+    share ? draft.setups : withoutRegionsEdit(draft.setups, regions, regionRules(rules)),
+    action.setupId,
+    action.features,
+    share,
+  )
+  if (!Array.isArray(added)) {
+    return added
+  }
+  const { intent } = unmarkRegions({ ...draft, setups: added }, regions, rules)
+  return withConstraints(draft, intent, {
+    facts: { replaced: share ? [] : tagsGone(draft.setups, added) },
+  })
+}
+
+/** `joinSetup`: a setup's features moved into a 3+2 setup, each keeping its direction, then it out. */
+const applyJoinSetup = <T extends Constraints>(
+  { draft }: Editing<T>,
+  action: ActionOf<'joinSetup'>,
+): Outcome<T> => {
+  const from = draft.setups.find((setup) => setup.id === action.id)
+  const into = draft.setups.find((setup) => setup.id === action.setupId)
+  if (!from || !into) {
+    return { refused: GONE }
+  }
+  if (from === into || into.process !== '3+2' || from.features.length === 0) {
+    return { refused: NOT_AN_ACTION }
+  }
+  const places = from.features.map((feature, index) => ({
+    setupId: from.id,
+    feature: isTagFeature(feature) ? { tag: feature.tag } : { custom: index },
+  }))
+  const moved = moveFeatures(draft.setups, places, into.id)
+  return Array.isArray(moved)
+    ? withSetups(
+        draft,
+        moved.filter((setup) => setup.id !== from.id),
+      )
+    : moved
+}
+
+/** A 3+2 setup's frames edited: refused where it is gone or not 3+2. */
+const withFramesOf = <T extends Constraints>(
+  draft: T,
+  setupId: string,
+  edit: (frames: Array<PlanDirection>, setup: DraftSetup) => Array<PlanDirection> | Refusal,
+): Outcome<T> => {
+  const setup = draft.setups.find((each) => each.id === setupId)
+  if (!setup) {
+    return { refused: GONE }
+  }
+  if (setup.process !== '3+2') {
+    return { refused: NOT_AN_ACTION }
+  }
+  const frames = edit(frameDirectionsOf(setup), setup)
+  return Array.isArray(frames)
+    ? withSetups(
+        draft,
+        draft.setups.map((each) => (each === setup ? { ...each, frames } : each)),
+      )
+    : { refused: frames }
+}
+
+/**
+ * Where a frame direction picked lands among `frames`: the index of the one it is (within 0.1°,
+ * `matchDirection`, as a picked direction is matched to the part's), or -1 with the direction it is
+ * — the setup's own where it is that, else the pick as given where it is unit length already (a
+ * direction token of the part's, kept bit for bit), else made unit length.
+ */
+const frameMatch = (
+  frames: ReadonlyArray<PlanDirection>,
+  setup: DraftSetup,
+  picked: PlanDirection,
+): { index: number; direction: PlanDirection } => {
+  const { direction, index } = matchDirection([...frames, setup.direction], picked)
+  const unit = Math.abs(Math.hypot(picked.x, picked.y, picked.z) - 1) < UNIT_TOLERANCE
+  return {
+    index: index < frames.length ? index : -1,
+    direction: copyDirection(index < 0 && unit ? picked : direction),
+  }
+}
+
+/** How near 1 a direction's length is to be read as unit length already. */
+const UNIT_TOLERANCE = 1e-9
+
+/** `addFrame`: an empty frame after a 3+2 setup's others, at a direction it has none at. */
+const applyAddFrame = <T extends Constraints>(
+  { draft }: Editing<T>,
+  action: ActionOf<'addFrame'>,
+): Outcome<T> =>
+  isDirection(action.direction)
+    ? withFramesOf(draft, action.setupId, (frames, setup) => {
+        const { index, direction } = frameMatch(frames, setup, action.direction)
+        return index >= 0 ? NOT_AN_ACTION : [...frames, direction]
+      })
+    : { refused: NOT_AN_ACTION }
+
+/** `setFrameDirection`: an empty frame turned, in its place, to a direction the setup has none at. */
+const applySetFrameDirection = <T extends Constraints>(
+  { draft }: Editing<T>,
+  action: ActionOf<'setFrameDirection'>,
+): Outcome<T> =>
+  isDirection(action.from) && isDirection(action.to)
+    ? withFramesOf(draft, action.setupId, (frames, setup) => {
+        const at = frameMatch(frames, setup, action.from).index
+        if (at < 0) {
+          return GONE
+        }
+        const to = frameMatch(frames, setup, action.to)
+        const holds = framesOf(setup)[at]!.features.length > 0
+        return holds || to.index >= 0
+          ? NOT_AN_ACTION
+          : frames.map((each, index) => (index === at ? to.direction : each))
+      })
+    : { refused: NOT_AN_ACTION }
+
+/** `assignInto`: a feature stated in a setup from its direction, or taken out where stated there. */
 const applyAssignInto = <T extends Constraints>(
   editing: Editing<T>,
   action: ActionOf<'assignInto'>,
 ): Outcome<T> => {
-  const { setups } = editing.draft
-  const target = findPlaced(setups, action.groupId)
-  if (!target) {
-    return { refused: GONE }
-  }
-  // Assigned there already, it is taken out, whichever way the group now faces.
-  if (assignedIn(setups, action.tag) === action.groupId) {
-    return assigned(editing, { groupId: action.groupId }, action.tag)
-  }
-  if (!sameDirection(target.direction, action.direction)) {
-    return { refused: OTHER_WAY }
-  }
-  return assigned(editing, { groupId: action.groupId }, action.tag)
+  const { tag, direction, setupId } = action
+  return assigned(editing, { setupId, direction }, tag)
 }
 
-/** `assignFrom`: a feature assigned from its direction, in a setup added where none faces it. */
+/** `assignFrom`: a feature assigned from its direction, in a setup added where none reaches it. */
 const applyAssignFrom = <T extends Constraints>(
   editing: Editing<T>,
   action: ActionOf<'assignFrom'>,
 ): Outcome<T> => {
-  if (anyTaken(editing.draft, action.newId)) {
+  if (idTaken(editing.draft, action.id)) {
     return { refused: TAKEN }
   }
-  return assigned(editing, { direction: action.direction, newId: action.newId }, action.tag)
-}
-
-/** `moveFeature`: a feature's row dropped on a group, and assigned there as any assignment is. */
-const applyMoveFeature = <T extends Constraints>(
-  { draft, rules }: Editing<T>,
-  action: ActionOf<'moveFeature'>,
-): Outcome<T> => {
-  const { tag, direction, groupId } = action
-  const moved = moveFeature(draft.setups, { tag, direction, groupId })
-  if (!Array.isArray(moved)) {
-    return { refused: moved.refused }
-  }
-  const assignment = withAssignment(draft, tag, moved, rules)
-  return withConstraints(draft, assignment.intent, {
-    facts: { replaced: assignment.replaced },
-  })
+  const { direction, id } = action
+  return assigned(editing, { direction, id }, action.tag)
 }
 
 /** `unassign`: an assigned feature let go; one assigned nowhere changes nothing. */
@@ -648,10 +817,7 @@ const applyUnassign = <T extends Constraints>(
   action: ActionOf<'unassign'>,
 ): Outcome<T> => {
   const home = assignedIn(draft.setups, action.tag)
-  if (!home) {
-    return { draft }
-  }
-  return withSetups(draft, unassignFeature(draft.setups, home, action.tag))
+  return home ? withSetups(draft, unassignFeature(draft.setups, home, action.tag)) : { draft }
 }
 
 /** `markDone`: faces done, and every assignment they cover let go. */
@@ -666,57 +832,46 @@ const applyMarkDone = <T extends Constraints>(
   return withConstraints(draft, done.intent, { facts: { unassigned: done.unassigned } })
 }
 
-/** `unmarkDone`: faces no longer done. */
-const applyUnmarkDone = <T extends Constraints>(
-  { draft, rules }: Editing<T>,
-  action: ActionOf<'unmarkDone'>,
-): Outcome<T> => {
-  if (!Array.isArray(action.regions)) {
-    return { refused: NOT_AN_ACTION }
-  }
-  return withConstraints(draft, unmarkDoneEdit(draft, action.regions, rules))
-}
-
 /** `chooseAssignReading`: a pick among a click's readings, the click made again if taken back. */
 const applyChooseAssignReading = <T extends Constraints>(
   { draft, rules, saved }: Editing<T>,
   action: ActionOf<'chooseAssignReading'>,
 ): Outcome<T> => {
-  const placed = findPlaced(draft.setups, action.groupId)
-  if (!placed) {
+  if (!draft.setups.some((setup) => setup.id === action.setupId)) {
     return { draft }
   }
   if (!saved) {
     return { refused: NEEDS_SAVED }
   }
-  const clicked = withClickStanding(draft, action, placed, rules)
+  const frame = { setupId: action.setupId, direction: action.direction }
+  const clicked = withClickStanding(draft, action, frame, rules)
   const chosen = chooseReading(
     clicked,
     saved,
     { tag: action.tag, target: action.target },
     action.reading,
-    { id: action.groupId, direction: placed.direction },
+    frame,
     rules,
   )
   return withConstraints(draft, chosen.intent)
 }
 
-/** The draft with a group click's edit standing: made again where Undo or Discard took it back. */
+/** The draft with a frame click's edit standing: made again where Undo or Discard took it back. */
 const withClickStanding = (
   draft: Constraints,
   action: ActionOf<'chooseAssignReading'>,
-  placed: NonNullable<ReturnType<typeof findPlaced>>,
+  frame: FrameRef,
   rules: PlanRules,
 ): Constraints => {
-  const inGroup = assignedIn(draft.setups, action.tag) === action.groupId
-  // The click's edit stands where an assignment is in the group, or a feature taken out is not; a
-  // feature left in the group made none.
-  const standing = action.target === 'add' || inGroup !== (action.target === 'takeOut')
+  const inFrame = assignedIn(draft.setups, action.tag) === frame.setupId
+  // The click's edit stands where an assignment is in the setup, or a feature taken out is not; a
+  // feature left in the setup made none.
+  const standing = action.target === 'add' || inFrame !== (action.target === 'takeOut')
   if (standing) {
     return draft
   }
-  const feature = { tag: action.tag, direction: placed.direction, inGroup }
-  return toggleAssignment(draft, feature, { id: action.groupId }, rules).intent
+  const feature = { tag: action.tag, direction: frame.direction, inFrame }
+  return toggleAssignment(draft, feature, frame, rules).intent
 }
 
 /** `chooseDoneReading`: a pick among a Mark done click's readings, its faces back as saved. */
@@ -740,7 +895,7 @@ const applyChooseDoneReading = <T extends Constraints>(
 }
 
 /**
- * `fromPlan`: Toolpath's plan as groups, and with `assignments` its features assigned where
+ * `fromPlan`: Toolpath's plan as setups, and with `assignments` its features stated where
  * planned.
  */
 const applyFromPlan = <T extends Constraints>(
@@ -750,17 +905,27 @@ const applyFromPlan = <T extends Constraints>(
   if (draft.setups.length > 0) {
     return { refused: NOT_EMPTY }
   }
+  if (!Array.isArray(action.madeFrom?.setups)) {
+    return { refused: NOT_AN_ACTION }
+  }
   let count = 0
   const newId = () => `${action.idSeed}-${count++}`
-  const from = (action.assignments ? planFromResults : groupsFromPlan)(
+  const { setups: from, joined } = statedFrom(
     action.planned,
     newId,
-    rules.nameGroup,
+    action.assignments,
+    rules.defaults,
+    action.madeFrom,
+    rules.maxTiltOf,
+    rules.processesOf,
   )
+  if (joined) {
+    return { refused: joined }
+  }
   if (!action.assignments) {
     return withSetups(draft, action.checks ? sendable(from, action.checks) : from)
   }
-  // Checked as it will be stated: the plan's trimmed pins made their groups' own first.
+  // Checked as it will be stated: the plan's trimmed pins made their setups' own first.
   const own = withTrimmedAsOwn(from, action.trimmed ?? [], rules.preparationId ?? null).setups
   const setups = action.checks ? sendable(own, action.checks) : own
   // Their faces are no longer done, where they are still stated.
@@ -770,17 +935,29 @@ const applyFromPlan = <T extends Constraints>(
   return withConstraints(draft, unmarkAssigned(stated, tags, rules).intent)
 }
 
-/** Toolpath's plan without what the checklist would block (`blockedByChecks`), for Toolpath to plan. */
+/**
+ * Toolpath's plan without what the checklist would block (`blockedByChecks`), for Toolpath to plan.
+ * Where taking a setup out joins two groups, the later of two setups then held one way in a group
+ * goes too: its features are left open.
+ */
 const sendable = (setups: Array<DraftSetup>, checks: CheckContext): Array<DraftSetup> => {
   const blocked = blockedByChecks({ setups, kernelVersion: null }, checks)
   const tags = new Set(blocked.tags.map(tagKey))
-  return removeFromPlan(setups, {
+  let left = removeFromPlan(setups, {
     features: assignmentsWhere(setups, (tag) => tags.has(tagKey(tag))),
-    groups: blocked.groups,
+    ids: [
+      ...blocked.setups,
+      ...blocked.tilts.map(({ setupId, direction }) => frameIdOf(setupId, direction)),
+    ],
   })
+  for (let twin = directionTwice(left); twin; twin = directionTwice(left)) {
+    const later = twin[1].id
+    left = left.filter((setup) => setup.id !== later)
+  }
+  return left
 }
 
-/** The draft with the plan's trimmed pins made their groups' own, their faces no longer done. */
+/** The draft with the plan's trimmed pins made their setups' own, their faces no longer done. */
 const trimmedAsOwn = (
   draft: Constraints,
   trimmed: ReadonlyArray<TrimmedCut>,
@@ -790,22 +967,71 @@ const trimmedAsOwn = (
   return { ...draft, setups, done: draft.done.filter((region) => !regions.has(region)) }
 }
 
+/** What a region edit reads of the part, as `rules` give it. */
+const regionRules = (rules: PlanRules) => ({
+  regionsOf: rules.regionsOf,
+  preparationId: rules.preparationId ?? null,
+  cut: leftoverCut(rules),
+})
+
 /** How each kind of action is carried out. */
 const CARRY_OUT: { readonly [K in DraftActionKind]: CarryOut<K> } = {
-  addGroup: applyAddGroup,
-  renameGroup: applyRenameGroup,
+  addSetup: ({ draft, rules }, action) =>
+    idTaken(draft, action.id)
+      ? { refused: TAKEN }
+      : withEdited(
+          draft,
+          addedSetup(draft.setups, {
+            direction: action.direction,
+            id: action.id,
+            defaults: rules.defaults,
+            ...(action.index !== undefined ? { index: action.index } : {}),
+          }),
+        ),
+  rename: ({ draft }, action) => withEdited(draft, rename(draft.setups, action.id, action.name)),
   remove: applyRemove,
-  moveGroup: applyMoveGroup,
-  moveWithin: applyMoveWithin,
-  addSetup: applyAddSetup,
-  setProcess: applySetProcess,
-  setOrientation: applySetOrientation,
+  move: ({ draft }, action) => withEdited(draft, move(draft.setups, action.id, action.index)),
+  moveWithin: ({ draft }, action) =>
+    withEdited(draft, moveWithin(draft.setups, action.id, action.by)),
+  setMachine: ({ draft }, action) =>
+    withEdited(
+      draft,
+      setMachine(draft.setups, action.setupId, action.machineProfileId, action.processes),
+    ),
+  setToolCrib: ({ draft }, action) =>
+    withEdited(draft, setToolCrib(draft.setups, action.setupId, action.toolCrib)),
+  setMayAddSetups: ({ draft }, action) =>
+    typeof action.mayAddSetups === 'boolean'
+      ? withConstraints(draft, { ...draft, mayAddSetups: action.mayAddSetups })
+      : { refused: NOT_AN_ACTION },
+  setWorkholding: ({ draft }, action) =>
+    withEdited(
+      draft,
+      setWorkholding(draft.setups, action.setupId, action.workholding, action.processes),
+    ),
+  setViseGrip: ({ draft }, action) =>
+    withEdited(draft, setViseGrip(draft.setups, action.setupId, action.viseGrip)),
+  setProcess: ({ draft }, action) =>
+    withEdited(draft, setProcess(draft.setups, action.setupId, action.process, action.processes)),
+  setDirection: ({ draft }, action) =>
+    withEdited(draft, setDirection(draft.setups, action.setupId, action.direction)),
+  addFeatures: applyAddFeatures,
+  moveFeatures: ({ draft }, action) =>
+    Array.isArray(action.features) &&
+    action.features.every((each) => typeof each?.setupId === 'string' && isFeatureRef(each.feature))
+      ? withEdited(draft, moveFeatures(draft.setups, action.features, action.setupId))
+      : { refused: NOT_AN_ACTION },
+  joinSetup: applyJoinSetup,
+  addFrame: applyAddFrame,
+  setFrameDirection: applySetFrameDirection,
   assignInto: applyAssignInto,
   assignFrom: applyAssignFrom,
-  moveFeature: applyMoveFeature,
   unassign: applyUnassign,
   markDone: applyMarkDone,
-  unmarkDone: applyUnmarkDone,
+  unmarkDone: ({ draft, rules }, action) =>
+    Array.isArray(action.regions)
+      ? withConstraints(draft, unmarkDoneEdit(draft, action.regions, rules))
+      : { refused: NOT_AN_ACTION },
   chooseAssignReading: applyChooseAssignReading,
   chooseDoneReading: applyChooseDoneReading,
   fromPlan: applyFromPlan,
@@ -815,12 +1041,10 @@ const CARRY_OUT: { readonly [K in DraftActionKind]: CarryOut<K> } = {
           draft,
           assignRegionsEdit(
             draft,
-            action.groupId,
+            { setupId: action.setupId, direction: action.direction },
             action.regions,
             action.share,
-            rules.regionsOf,
-            rules.preparationId ?? null,
-            leftoverCut(draft.setups, rules),
+            regionRules(rules),
           ),
         )
       : { refused: NOT_AN_ACTION },
@@ -830,30 +1054,21 @@ const CARRY_OUT: { readonly [K in DraftActionKind]: CarryOut<K> } = {
           draft,
           editFeatureEdit(
             draft,
-            action.groupId,
+            action.setupId,
             action.feature,
             action.regions,
-            rules.regionsOf,
-            rules.preparationId ?? null,
-            leftoverCut(draft.setups, rules),
+            regionRules(rules),
             action.into,
           ),
         )
       : { refused: NOT_AN_ACTION },
   unassignCustom: ({ draft }, action) =>
-    withRegionEdit(draft, unassignCustomEdit(draft, action.groupId, action.index)),
+    withRegionEdit(draft, unassignCustomEdit(draft, action.setupId, action.index)),
   openRegions: ({ draft, rules }, action) =>
     Array.isArray(action.regions)
       ? withConstraints(
           draft,
-          openRegionsEdit(
-            draft,
-            action.regions,
-            rules.regionsOf,
-            rules.preparationId ?? null,
-            leftoverCut(draft.setups, rules),
-            action.groupId,
-          ),
+          openRegionsEdit(draft, action.regions, regionRules(rules), action.frame),
         )
       : { refused: NOT_AN_ACTION },
   adopt: ({ draft, rules }, action) =>
@@ -866,14 +1081,11 @@ const CARRY_OUT: { readonly [K in DraftActionKind]: CarryOut<K> } = {
           draft,
           adoptEdit(
             draft,
-            action.groupId,
+            { setupId: action.setupId, direction: action.direction },
             action.pin,
             action.takeOut,
             action.share,
-            rules.regionsOf,
-            rules.preparationId ?? null,
-            rules.directionOf,
-            leftoverCut(draft.setups, rules),
+            { ...regionRules(rules), directionOf: rules.directionOf },
           ),
         )
       : { refused: NOT_AN_ACTION },
@@ -887,10 +1099,8 @@ const CARRY_OUT: { readonly [K in DraftActionKind]: CarryOut<K> } = {
             draft,
             action.ignore,
             action.unignore,
-            rules.regionsOf,
             rules.kernel,
-            rules.preparationId ?? null,
-            leftoverCut(draft.setups, rules),
+            regionRules(rules),
           ),
         )
       : { refused: NOT_AN_ACTION },
@@ -898,12 +1108,6 @@ const CARRY_OUT: { readonly [K in DraftActionKind]: CarryOut<K> } = {
     Array.isArray(action.trimmed)
       ? withConstraints(draft, trimmedAsOwn(draft, action.trimmed, rules))
       : { refused: NOT_AN_ACTION },
-  setAdditionalDirections: ({ draft }, action) => {
-    const directions = parseDirections(action.directions)
-    return action.directions === null || directions
-      ? withConstraints(draft, { ...draft, additionalDirections: directions })
-      : { refused: NOT_AN_ACTION }
-  },
   setThreads: ({ draft, rules }, action) =>
     Array.isArray(action.holes) && action.holes.length > 0 && rules.preparationId
       ? withConstraints(draft, {
@@ -933,25 +1137,30 @@ const carryOut = <T extends Constraints>(editing: Editing<T>, action: DraftActio
 export type ActionTarget =
   /** The part itself: the tree's top row. */
   | { part: true }
-  /** A setup or a group, by id. */
-  | { group: string }
+  /** A setup, or a frame (`frameIdOf`), by id. */
+  | { id: string }
   /** One direction's reading of a feature: its tag, and the direction it is read from. */
   | { feature: string; direction: PlanDirection }
   /** Faces picked on the part: region indices, in the kernel `rules` names. */
   | { faces: ReadonlyArray<number> }
 
+/** What `actionsFor` reads of the part and the app. */
+type TargetRules = Pick<PlanRules, 'kernel' | 'unplannable' | 'preparationId' | 'maxTiltOf'>
+
 /**
  * What can be done to this, as the draft stands: the kinds of action `applyDraftAction` would make
  * here, in `DRAFT_ACTION_KINDS` order. A page offers these and no others. An action named here can
- * still be refused for its details — a drop on one group or another — and says why when it is.
- * Three kinds follow other controls and are never named here: `chooseAssignReading` and
- * `chooseDoneReading`, offered where a click read more than one feature, and `fromPlan`, offered
- * while the plan holds no groups and Toolpath has planned the part.
+ * still be refused for its details — a drop on one setup or another, a machine that lacks a
+ * process — and says why when it is. Six kinds follow other controls and are never named here:
+ * `chooseAssignReading` and `chooseDoneReading`, offered where a click read more than one feature,
+ * `fromPlan`, offered while the plan holds no setups and Toolpath has planned the part,
+ * `joinSetup`, offered where a setup is dropped on a 3+2 setup, and `addFrame` and
+ * `setFrameDirection`, offered by the page's direction pick.
  */
 export const actionsFor = (
   draft: Constraints,
   target: ActionTarget,
-  rules: Pick<PlanRules, 'kernel' | 'unplannable' | 'preparationId'>,
+  rules: TargetRules,
 ): Array<DraftActionKind> => {
   const allowed = new Set(actionsOn(draft, target, rules))
   return DRAFT_ACTION_KINDS.filter((kind) => allowed.has(kind))
@@ -961,13 +1170,14 @@ export const actionsFor = (
 const actionsOn = (
   draft: Constraints,
   target: ActionTarget,
-  rules: Pick<PlanRules, 'kernel' | 'unplannable' | 'preparationId'>,
+  rules: TargetRules,
 ): Array<DraftActionKind> => {
-  if ('group' in target) {
-    return groupActions(draft.setups, target.group)
+  if ('id' in target) {
+    const at = locate(draft.setups, target.id)
+    return at ? placeActions(draft.setups, at) : []
   }
   if ('feature' in target) {
-    const kinds = featureActions(draft.setups, target.feature, target.direction)
+    const kinds = featureActions(draft.setups, target.feature, target.direction, rules)
     // Assigned nowhere, a feature Toolpath plans no pass for can only be left as it is.
     const unassignable =
       rules.unplannable?.(tagKey(target.feature)) === true &&
@@ -985,91 +1195,63 @@ const when = (yes: boolean, ...kinds: Array<DraftActionKind>): Array<DraftAction
   yes ? kinds : []
 
 /**
- * What can be done on the part: add a setup, while there is room; remove them all; say whether
+ * What can be done on the part: add a setup, while there is room; remove every setup; say whether
  * Toolpath may add setups; state threads on its holes, where its analysis numbered their regions.
  */
 const partActions = (
   setups: ReadonlyArray<DraftSetup>,
   preparationId: string | null,
 ): Array<DraftActionKind> => [
-  ...when(setups.length < MAX_SETUPS, 'addSetup'),
-  // Only a stated setup can stand alone: with none, Toolpath must add them.
-  ...when(setups.length > 0, 'remove', 'setAdditionalDirections'),
+  ...when(roomForSetup(setups), 'addSetup'),
+  ...when(setups.length > 0, 'remove'),
+  'setMayAddSetups',
   // A thread names its hole's regions, which only an analysis numbers.
   ...when(preparationId !== null, 'setThreads'),
 ]
 
-/** What can be done to a setup or group; nothing for one the draft does not hold. */
-const groupActions = (setups: ReadonlyArray<DraftSetup>, id: string): Array<DraftActionKind> => {
-  const placed = findPlaced(setups, id)
-  if (!placed) {
-    return []
-  }
-  const top = placed.depth === 0
-  const beside = top ? setups : (placed.parent?.groups ?? [])
-  const toolOriented = isIndexed(placed.setup) || placed.orientation
-  return [
-    'renameGroup',
-    'remove',
-    ...when(placed.depth < MAX_DEPTH, 'addGroup'),
-    ...when(beside.length > 1, 'moveWithin', 'moveGroup'),
-    ...when(canMoveAway(setups, placed.group.id, placed.parent?.id ?? null), 'moveGroup'),
-    ...when(top, 'setProcess'),
-    ...when(!top && toolOriented, 'setOrientation'),
-  ]
-}
-
-/** Whether a group can land anywhere but beside where it is: at the top, or inside another. */
-const canMoveAway = (
+/**
+ * What can be done to a setup — its vise grip only held in a vise — or to a frame: its features
+ * removed, or moved to another setup.
+ */
+const placeActions = (
   setups: ReadonlyArray<DraftSetup>,
-  id: string,
-  parentId: string | null,
-): boolean => {
-  const landings = [null, ...placedGroups(setups).map((placed) => placed.group.id)].filter(
-    (landing) => landing !== parentId && landing !== id,
-  )
-  return landings.some((landing) =>
-    Array.isArray(moveGroup(setups, { id, to: { parentId: landing, index: 0 } })),
-  )
-}
+  { setup, frame }: Located,
+): Array<DraftActionKind> =>
+  frame === null
+    ? [
+        'rename',
+        'remove',
+        ...when(setups.length > 1, 'moveWithin', 'move'),
+        'setMachine',
+        'setToolCrib',
+        'setWorkholding',
+        ...when(setup.workholding === 'syntheticVise', 'setViseGrip'),
+        'setProcess',
+        'setDirection',
+        'addFeatures',
+      ]
+    : ['remove', ...when(setups.length > 1, 'moveFeatures')]
 
 /** What can be done to one direction's reading of a feature. */
 const featureActions = (
   setups: ReadonlyArray<DraftSetup>,
   tag: string,
   direction: PlanDirection,
+  rules: TargetRules,
 ): Array<DraftActionKind> => {
   const home = assignedIn(setups, tag)
-  const facingIds = placedGroups(setups)
-    .filter((each) => each.group.id !== home && sameDirection(each.direction, direction))
-    .map((each) => each.group.id)
+  const elsewhere = setups.some(
+    (setup) => setup.id !== home && setupReaches(setup, tiltOf(setup, rules.maxTiltOf), direction),
+  )
+  const target = assignTargetOf(setups, direction, rules.maxTiltOf)
+  // From its direction it lands somewhere new: in the setup reaching it, or a setup it would add.
+  const fromItsWay = target ? target !== home : roomForSetup(setups)
   return [
-    ...when(facingIds.length > 0, 'assignInto'),
-    ...when(canAssignFromItsWay(setups, home, direction), 'assignFrom'),
-    // A row dropped on a group facing its way is assigned there: somewhere new, as its own group
-    // is left out.
-    ...when(facingIds.length > 0, 'moveFeature'),
+    ...when(elsewhere, 'addFeatures', 'assignInto'),
+    ...when(home !== null && elsewhere, 'moveFeatures'),
+    ...when(fromItsWay, 'assignFrom'),
     ...when(home !== null, 'unassign'),
   ]
-}
-
-/**
- * Whether an assignment from its direction lands somewhere new: a setup facing it, or one it would
- * add.
- */
-const canAssignFromItsWay = (
-  setups: ReadonlyArray<DraftSetup>,
-  home: string | null,
-  direction: PlanDirection,
-): boolean => {
-  const frame = frameFacing(setups, direction)
-  if (!frame) {
-    return setups.length < MAX_SETUPS
-  }
-  const inFrame =
-    home !== null &&
-    placedGroups(setups).some((each) => each.group.id === home && each.frameId === frame.id)
-  return !inFrame
 }
 
 /** What can be done to faces picked: mark done any open, unmark any done. */

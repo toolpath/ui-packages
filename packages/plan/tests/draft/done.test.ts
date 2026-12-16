@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  assignedIn,
-  type Constraints,
-  type DraftSetup,
-  type PlanRules,
-} from '../../src/draft/constraints'
+import { assignedIn, type Constraints, type PlanRules } from '../../src/draft/constraints'
 import { markDoneEdit, takeBackDone, unmarkDoneEdit } from '../../src/draft/done'
+import { draftOf, rulesOf, setup3 } from './build'
 
 const up = { x: 0, y: 0, z: 1 }
 const down = { x: 0, y: 0, z: -1 }
@@ -18,13 +14,10 @@ const regions: Record<string, Array<number>> = {
   hole: [5],
   slot: [6, 7],
 }
-const regionsOf = (tag: string) => regions[tag] ?? []
-const context: PlanRules = { regionsOf, kernel: 'k1' }
-const setups: Array<DraftSetup> = [
-  { id: 'top', name: 'Top', direction: up, features: ['pocket'], groups: [] },
-  { id: 'bottom', name: 'Bottom', direction: down, features: ['hole'], groups: [] },
-]
+const context: PlanRules = rulesOf(regions)
+const setups = [setup3('top', up, ['pocket']), setup3('bottom', down, ['hole'])]
 const plan: Constraints = {
+  mayAddSetups: false,
   setups,
   done: [],
   doneKernel: null,
@@ -46,18 +39,22 @@ describe('markDoneEdit', () => {
     const { intent: next, unassigned } = markDoneEdit(before, [4], context)
     expect(unassigned).toEqual([{ tag: 'pocket', setupId: 'top' }])
     expect(next.done).toEqual([1, 2, 3, 4])
-    expect(next.setups).toEqual([{ ...setups[0], features: [] }, setups[1]])
+    expect(next.setups).toEqual([setup3('top', up), setups[1]!])
     expect(assignedIn(next.setups, 'hole')).toBe('bottom')
   })
 
-  it('unassigns it from every group it is assigned in', () => {
-    const twice = { ...plan, setups: [setups[0]!, { ...setups[1]!, features: ['hole', 'pocket'] }] }
+  it('unassigns it wherever it is assigned', () => {
+    // As a draft stored before each tag was assigned once.
+    const twice = draftOf([setups[0]!, setup3('bottom', down, ['hole', 'pocket'])])
     const { intent: next, unassigned } = markDoneEdit(twice, [1, 2, 3, 4], context)
     expect(unassigned).toEqual([
       { tag: 'pocket', setupId: 'top' },
       { tag: 'pocket', setupId: 'bottom' },
     ])
-    expect(next.setups.map((each) => each.features)).toEqual([[], ['hole']])
+    expect(next.setups.map((each) => each.features.map((f) => ('tag' in f ? f.tag : '')))).toEqual([
+      [],
+      ['hole'],
+    ])
   })
 
   it('leaves an assignment already done whole alone, when the click is on other regions', () => {
@@ -99,6 +96,7 @@ describe('takeBackDone', () => {
     const saved = { ...plan, done: [1], doneKernel: 'k1' }
     const next = markDoneEdit(unmarkDoneEdit(saved, [1], context), [4, 9], context).intent
     expect(takeBackDone(next, saved, [4], context)).toEqual({
+      mayAddSetups: false,
       setups,
       done: [9],
       doneKernel: 'k1',

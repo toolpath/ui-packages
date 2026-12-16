@@ -56,13 +56,13 @@ export interface PartFeatureEntry {
    */
   featureType: string
   /**
-   * Generated machining detail, or null when this feature has no detail yet. Always null, however it is asked for, for a feature whose `machiningDirection` is one of its part result’s `tiltDirections` (experimental): none is collected for those yet.
+   * Generated machining detail, or null when this feature has no detail yet. A feature whose `machiningDirection` is one of its part result’s `tiltDirections` (experimental) is measured from that direction; one of a result read before Engine API 1.54.0 has none until **Analyze part features** asks for it.
    * @type {FeatureDatasheet}
    * @memberof PartFeatureEntry
    */
   datasheet: FeatureDatasheet | null
   /**
-   * The feature’s plan-view outline, returned with `include=contours`: loops of exact segments and arcs, as x and y in mm in `toolFrame`, the frame its datasheet’s heights are in. A closed loop no other holds runs counterclockwise and an island inside one clockwise; a wall’s loops keep the material on their left. Empty for a feature with none — a hole, which is its circle; an undercut — and where the kernel could not project it; null where the feature has not been measured since Engine API 1.39.0, and always for a feature of one of its part result’s `tiltDirections` (experimental), which is never measured.
+   * The feature’s plan-view outline, returned with `include=contours`: loops of exact segments and arcs, as x and y in mm in `toolFrame`, the frame its datasheet’s heights are in. A closed loop no other holds runs counterclockwise and an island inside one clockwise; a wall’s loops keep the material on their left. Empty for a feature with none — a hole, which is its circle; an undercut — and where the kernel could not project it; null where the feature has not been measured since Engine API 1.39.0.
    * @type {Array<Array<ContourCurve>>}
    * @memberof PartFeatureEntry
    */

@@ -68,7 +68,16 @@ export function normalizePartReport(
 
   const regions = readRegions(report['regions'], issues)
   const features = readFeatures(report['features'], issues, warnings)
-  const candidateDirections = readDirections(report['candidateDirections'], issues)
+  const candidateDirections = readDirections(
+    report['candidateDirections'],
+    'candidateDirections',
+    issues,
+  )
+  // Experimental, and absent from reports read for no tilt (and from those made before it).
+  const tiltDirections =
+    report['tiltDirections'] === undefined || report['tiltDirections'] === null
+      ? []
+      : readDirections(report['tiltDirections'], 'tiltDirections', issues)
 
   for (const [key, value] of [
     ['meshGlbUrl', report['meshGlbUrl']],
@@ -103,6 +112,7 @@ export function normalizePartReport(
     features,
     regions,
     candidateDirections,
+    tiltDirections,
     mesh: {
       pointCount: meshPointCount,
       triangleCount: meshTriangleCount,
@@ -222,9 +232,9 @@ function readFeatures(value: unknown, issues: string[], warnings: string[]): Par
   return features
 }
 
-function readDirections(value: unknown, issues: string[]): Vec3[] {
+function readDirections(value: unknown, field: string, issues: string[]): Vec3[] {
   if (!Array.isArray(value)) {
-    issues.push('candidateDirections is missing or not an array')
+    issues.push(`${field} is missing or not an array`)
     return []
   }
 
@@ -232,7 +242,7 @@ function readDirections(value: unknown, issues: string[]): Vec3[] {
   for (const [i, raw] of value.entries()) {
     const vec = readVec3(raw)
     if (vec === null) {
-      issues.push(`candidateDirections[${i}] is not a vector`)
+      issues.push(`${field}[${i}] is not a vector`)
       continue
     }
     directions.push(vec)

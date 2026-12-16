@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { directionIndexOf, directionLabel, groupByDirection } from '../src/model/directions.js'
+import {
+  activeDirectionOf,
+  directionAt,
+  directionIndexOf,
+  directionLabel,
+  groupByDirection,
+} from '../src/model/directions.js'
 import type { Vec3 } from '../src/model/types.js'
 import { cubeModel } from './fixtures.js'
 
@@ -41,6 +47,44 @@ describe('groupByDirection', () => {
     expect(groups[0]?.features).toHaveLength(6)
     expect(groups[1]?.index).toBe(-1)
     expect(groups[1]?.features).toHaveLength(18)
+  })
+
+  it('groups each tilt direction apart, past the candidates, marked as tilt', () => {
+    const model = cubeModel()
+    const [pz, nz, a, b] = model.candidateDirections
+    const unused = { x: 1, y: 0, z: 0 }
+    const groups = groupByDirection({
+      ...model,
+      candidateDirections: [pz!, nz!],
+      tiltDirections: [unused, a!, b!],
+    })
+
+    // The tilt direction with no features has no group, and leaves the others' indices alone.
+    expect(groups.map((group) => [group.index, group.tilt ?? false])).toEqual([
+      [0, false],
+      [1, false],
+      [3, true],
+      [4, true],
+    ])
+    expect(groups.map((group) => group.features.length)).toEqual([6, 6, 6, 6])
+    expect(groups[2]?.direction).toEqual(a)
+  })
+})
+
+describe('activeDirectionOf / directionAt', () => {
+  it('numbers candidates first, then tilt directions past them', () => {
+    const model = cubeModel()
+    const [pz, nz, a] = model.candidateDirections
+    const tilted = { ...model, candidateDirections: [pz!, nz!], tiltDirections: [a!] }
+
+    expect(activeDirectionOf(tilted, nz!)).toBe(1)
+    expect(activeDirectionOf(tilted, a!)).toBe(2)
+    expect(activeDirectionOf(tilted, { x: 1, y: 0, z: 0 })).toBeNull()
+    expect(activeDirectionOf(model, { x: 1, y: 0, z: 0 })).toBeNull()
+    expect(directionAt(tilted, 1)).toEqual(nz)
+    expect(directionAt(tilted, 2)).toEqual(a)
+    expect(directionAt(tilted, 3)).toBeNull()
+    expect(directionAt(model, 4)).toBeNull()
   })
 })
 

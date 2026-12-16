@@ -123,6 +123,18 @@ from .machining_time_action_intent import MachiningTimeActionIntent
 from .machining_time_response import MachiningTimeResponse
 from .machining_time_response_stock import MachiningTimeResponseStock
 from .machining_time_setup import MachiningTimeSetup
+from .measure_features_request import MeasureFeaturesRequest
+from .measure_features_request_features_item import MeasureFeaturesRequestFeaturesItem
+from .measure_features_request_features_item_direction import MeasureFeaturesRequestFeaturesItemDirection
+from .measure_features_request_features_item_feature_type import MeasureFeaturesRequestFeaturesItemFeatureType
+from .measure_features_response import MeasureFeaturesResponse
+from .measure_features_response_features_item import MeasureFeaturesResponseFeaturesItem
+from .measured_feature import MeasuredFeature
+from .measured_feature_refusal import MeasuredFeatureRefusal
+from .measured_feature_refusal_kind import MeasuredFeatureRefusalKind
+from .measured_feature_state import MeasuredFeatureState
+from .measured_feature_tool_frame_type_0 import MeasuredFeatureToolFrameType0
+from .measured_features_response import MeasuredFeaturesResponse
 from .mounting_axis import MountingAxis
 from .no_axis import NoAxis
 from .no_axis_kind import NoAxisKind
@@ -445,6 +457,18 @@ __all__ = (
     "MachiningTimeResponse",
     "MachiningTimeResponseStock",
     "MachiningTimeSetup",
+    "MeasuredFeature",
+    "MeasuredFeatureRefusal",
+    "MeasuredFeatureRefusalKind",
+    "MeasuredFeaturesResponse",
+    "MeasuredFeatureState",
+    "MeasuredFeatureToolFrameType0",
+    "MeasureFeaturesRequest",
+    "MeasureFeaturesRequestFeaturesItem",
+    "MeasureFeaturesRequestFeaturesItemDirection",
+    "MeasureFeaturesRequestFeaturesItemFeatureType",
+    "MeasureFeaturesResponse",
+    "MeasureFeaturesResponseFeaturesItem",
     "MountingAxis",
     "NoAxis",
     "NoAxisKind",

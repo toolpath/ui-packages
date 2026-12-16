@@ -149,8 +149,9 @@ export interface RunFacts {
  * were sends nothing. Asked again, a file that could not be made parts is tried again from its
  * bodies; a model Toolpath could not read is read again with its plan, as is one whose plan Toolpath
  * refused as stated on another analysis of it (`stale_regions:`), or not sent for an analysis that
- * numbers no regions (`notAnalyzedByRegion`), which only reading it again numbers afresh; any other
- * failed run is planned afresh, never onto the plan that failed. A file not made parts yet has no
+ * numbers no regions (`notAnalyzedByRegion`), which only reading it again numbers afresh (a server
+ * normally reads a part refused as stale again by itself, once, before this is asked); any other failed run
+ * is planned afresh, never onto the plan that failed. A file not made parts yet has no
  * inputs Toolpath could plan, so only a person asks for it again. A part
  * counted 0 in its assembly is sent nothing, unless a part made is priced from its size and it has
  * none yet (`sizeNeeded`): then a person asking has its model read, to measure it, and a save sends

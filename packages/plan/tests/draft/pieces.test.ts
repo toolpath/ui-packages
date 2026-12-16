@@ -5,10 +5,11 @@ import {
   planSpecOf,
   sameDirection,
   type Constraints,
-  type DraftSetup,
+  type CustomFeature,
   type PlanDirection,
   type PlanRules,
 } from '../../src'
+import { draftOf, own as ownFeature, rulesOf, setup3, setupIn, tagsIn } from './build'
 
 const up = { x: 0, y: 0, z: 1 }
 const down = { x: 0, y: 0, z: -1 }
@@ -44,23 +45,27 @@ const touching = (region: number) =>
   edges.flatMap(([a, b]) => (a === region ? [b] : b === region ? [a] : []))
 const readingsFrom = (direction: PlanDirection) =>
   read.filter((each) => sameDirection(each.direction, direction)).map((each) => regions[each.tag]!)
-const plain: PlanRules = {
-  regionsOf: (tag) => regions[tag] ?? [],
-  kernel: 'k1',
-  preparationId: 'p1',
-}
+const plain: PlanRules = rulesOf(regions, { preparationId: 'p1' })
 const cutting: PlanRules = { ...plain, readingsFrom, touching }
-const setups: Array<DraftSetup> = [
-  { id: 'top', name: 'Top', direction: up, features: ['profile', 'chamfer'], groups: [] },
-  { id: 'bottom', name: 'Bottom', direction: down, features: ['hole'], groups: [] },
-]
-const draft: Constraints = { setups, done: [], doneKernel: null }
+/** Top holding these features, and Bottom holding these. */
+const two = (
+  top: Array<string>,
+  bottom: Array<string>,
+  topOwn: Array<CustomFeature> = [],
+): Constraints =>
+  draftOf([
+    setup3('top', up, [...top, ...topOwn.map((each) => ownFeature(each))]),
+    setup3('bottom', down, bottom),
+  ])
+const draft = two(['profile', 'chamfer'], ['hole'])
 const made = (result: ReturnType<typeof applyDraftAction>) => {
   if ('refused' in result) throw new Error(result.refused.kind)
   return result.draft
 }
-const own = (d: Constraints, id: string) =>
-  d.setups.find((s) => s.id === id)!.custom?.map((feature) => feature.regions)
+/** A setup's own features. */
+const customOf = (d: Constraints, id: string) =>
+  setupIn(d, id).features.flatMap((feature) => ('custom' in feature ? [feature.custom] : []))
+const own = (d: Constraints, id: string) => customOf(d, id).map((feature) => feature.regions)
 
 describe('piecesOf', () => {
   it('takes the readings that lie wholly in what is left first, largest first, then each run that touches', () => {
@@ -99,15 +104,15 @@ describe('piecesOf', () => {
 })
 
 describe('what is left of a feature that loses regions', () => {
-  it('splits a profile another frame takes a wall face from into its walls and the run left', () => {
+  it('splits a profile another setup takes a wall face from into its walls and the run left', () => {
     const next = made(
       applyDraftAction(
         draft,
-        { kind: 'assignRegions', groupId: 'bottom', regions: [22], share: false },
+        { kind: 'assignRegions', setupId: 'bottom', direction: down, regions: [22], share: false },
         cutting,
       ),
     )
-    expect(next.setups[0]!.features).toEqual(['chamfer'])
+    expect(tagsIn(next, 'top')).toEqual(['chamfer'])
     expect(own(next, 'top')).toEqual([[20], [21], [23, 24]])
   })
 
@@ -115,7 +120,7 @@ describe('what is left of a feature that loses regions', () => {
     const next = made(
       applyDraftAction(
         draft,
-        { kind: 'assignRegions', groupId: 'bottom', regions: [22], share: false },
+        { kind: 'assignRegions', setupId: 'bottom', direction: down, regions: [22], share: false },
         cutting,
       ),
     )
@@ -142,7 +147,7 @@ describe('what is left of a feature that loses regions', () => {
     const next = made(
       applyDraftAction(
         draft,
-        { kind: 'assignRegions', groupId: 'bottom', regions: [31], share: false },
+        { kind: 'assignRegions', setupId: 'bottom', direction: down, regions: [31], share: false },
         cutting,
       ),
     )
@@ -153,7 +158,13 @@ describe('what is left of a feature that loses regions', () => {
     const next = made(
       applyDraftAction(
         draft,
-        { kind: 'assignRegions', groupId: 'bottom', regions: [20, 23, 24], share: false },
+        {
+          kind: 'assignRegions',
+          setupId: 'bottom',
+          direction: down,
+          regions: [20, 23, 24],
+          share: false,
+        },
         cutting,
       ),
     )
@@ -164,7 +175,7 @@ describe('what is left of a feature that loses regions', () => {
     const next = made(
       applyDraftAction(
         draft,
-        { kind: 'assignRegions', groupId: 'bottom', regions: [31], share: false },
+        { kind: 'assignRegions', setupId: 'bottom', direction: down, regions: [31], share: false },
         plain,
       ),
     )
@@ -175,7 +186,7 @@ describe('what is left of a feature that loses regions', () => {
     const next = made(
       applyDraftAction(
         draft,
-        { kind: 'assignRegions', groupId: 'bottom', regions: [21], share: false },
+        { kind: 'assignRegions', setupId: 'bottom', direction: down, regions: [21], share: false },
         { ...plain, readingsFrom },
       ),
     )
@@ -186,7 +197,7 @@ describe('what is left of a feature that loses regions', () => {
     const next = made(
       applyDraftAction(
         draft,
-        { kind: 'assignRegions', groupId: 'top', regions: [30, 33], share: false },
+        { kind: 'assignRegions', setupId: 'top', direction: up, regions: [30, 33], share: false },
         cutting,
       ),
     )
@@ -202,7 +213,7 @@ describe('what is left of a feature that loses regions', () => {
         draft,
         {
           kind: 'editFeature',
-          groupId: 'top',
+          setupId: 'top',
           feature: { tag: 'chamfer' },
           regions: [30, 33, 22],
         },
@@ -215,15 +226,21 @@ describe('what is left of a feature that loses regions', () => {
   it('cuts what is left of one of a folder’s own features in its place, each piece keeping its stamp', () => {
     const drawn = made(
       applyDraftAction(
-        { ...draft, setups: [{ ...setups[0]!, features: [] }, setups[1]!] },
-        { kind: 'assignRegions', groupId: 'top', regions: [30, 31, 32, 33], share: false },
+        two([], ['hole']),
+        {
+          kind: 'assignRegions',
+          setupId: 'top',
+          direction: up,
+          regions: [30, 31, 32, 33],
+          share: false,
+        },
         cutting,
       ),
     )
     const next = made(
       applyDraftAction(drawn, { kind: 'ignoreRegions', ignore: [31], unignore: [] }, cutting),
     )
-    expect(next.setups[0]!.custom).toEqual([
+    expect(customOf(next, 'top')).toEqual([
       { regions: [30], preparationId: 'p1' },
       { regions: [32, 33], preparationId: 'p1' },
     ])
@@ -242,18 +259,19 @@ describe('what is left of a feature that loses regions', () => {
     expect(own(next, 'top')).toEqual([[30], [32, 33]])
   })
 
-  it('cuts what is left when a folder adopts a feature over another frame’s', () => {
-    const across: Constraints = {
-      ...draft,
-      setups: [
-        { ...setups[0]!, features: ['profile'] },
-        { ...setups[1]!, features: [] },
-      ],
-    }
+  it('cuts what is left when a folder adopts a feature over another setup’s', () => {
+    const across = two(['profile'], [])
     const next = made(
       applyDraftAction(
         across,
-        { kind: 'adopt', groupId: 'bottom', pin: ['hole'], takeOut: [], share: false },
+        {
+          kind: 'adopt',
+          setupId: 'bottom',
+          direction: down,
+          pin: ['hole'],
+          takeOut: [],
+          share: false,
+        },
         { ...cutting, regionsOf: (tag) => (tag === 'hole' ? [21] : (regions[tag] ?? [])) },
       ),
     )
@@ -261,19 +279,13 @@ describe('what is left of a feature that loses regions', () => {
   })
 
   it('drops a cut feature’s type with its regions, each piece stated by what it is', () => {
-    const cut: Constraints = {
-      ...draft,
-      setups: [
-        {
-          ...setups[0]!,
-          features: [],
-          custom: [{ regions: [30, 31, 32, 33], preparationId: 'p1', featureType: 'chamfer' }],
-        },
-        setups[1]!,
-      ],
-    }
+    const cut = two(
+      [],
+      ['hole'],
+      [{ regions: [30, 31, 32, 33], preparationId: 'p1', featureType: 'chamfer' }],
+    )
     const next = made(applyDraftAction(cut, { kind: 'openRegions', regions: [31] }, cutting))
-    expect(next.setups[0]!.custom).toEqual([
+    expect(customOf(next, 'top')).toEqual([
       { regions: [30], preparationId: 'p1' },
       { regions: [32, 33], preparationId: 'p1' },
     ])

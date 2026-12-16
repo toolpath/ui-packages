@@ -34,6 +34,22 @@ describe('directionHighlights', () => {
     expect(directionHighlights(model, 100)).toEqual([])
   })
 
+  it('washes a tilt direction scoped to it, and none unscoped, as a report without tilt', () => {
+    const model = cubeModel()
+    const [pz, nz, a, b] = model.candidateDirections
+    const tilted = { ...model, candidateDirections: [pz!, nz!], tiltDirections: [a!, b!] }
+    const scoped = directionHighlights(tilted, 2)
+    expect(scoped.length).toBeGreaterThan(0)
+    expect(scoped.every((entry) => entry.color === directionColor(2))).toBe(true)
+    // Unscoped, the candidates' wash alone: what a model without those directions would give.
+    expect(directionHighlights(tilted)).toEqual(
+      directionHighlights({
+        ...model,
+        candidateDirections: [pz!, nz!],
+      }),
+    )
+  })
+
   it('does not invent a color for an unmatched machining direction', () => {
     expect(directionHighlights({ ...cubeModel(), candidateDirections: [] })).toEqual([])
   })

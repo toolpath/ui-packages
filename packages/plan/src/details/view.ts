@@ -12,20 +12,23 @@ import {
   type PlanSetupView,
 } from '../results/plan-view'
 import {
-  placedGroups,
+  framesOf,
+  isTagFeature,
   sameDirection,
   type Constraints,
-  type PlacedGroup,
+  type DraftFeature,
+  type DraftSetup,
 } from '../draft/constraints'
+import { planSpecOf, type SpecDraft, type SpecFeature, type SpecSource } from '../draft/custom'
 
 /*
-  The plan as the Plan page lays it out: the person's constraints — the draft's groups, each the
-  way the part is held or tilted, with the features assigned in it (`draftView`) — and how its
-  groups, rows and faces read. Toolpath's plan in the kernel's own shape is `planView`
+  The plan as the Plan page lays it out: the person's constraints — the draft's setups, each with
+  the features stated in it, a 3+2 setup's in its frames (`draftView`) — and how its setups,
+  frames, rows and faces read. Toolpath's plan in the kernel's own shape is `planView`
   (`results/plan-view`).
 */
 
-/** A feature type as a group of them is headed: `blind_hole` → `Blind holes`, `boss` → `Bosses`. */
+/** A feature type as a section of them is headed: `blind_hole` → `Blind holes`, `boss` → `Bosses`. */
 export const featureTypePlural = (type: string | undefined): string => {
   if (!type) {
     return 'Other'
@@ -38,12 +41,12 @@ export const featureTypePlural = (type: string | undefined): string => {
 export const isHoleType = (type: string | undefined): boolean => type?.endsWith('_hole') ?? false
 
 /**
- * A section of a group's rows under one header: the features of one type — and, inside a hole
+ * A section of a frame's rows under one header: the features of one type — and, inside a hole
  * type's, those of one bore. Only a way of listing them: each row is still assigned, taken out and
  * carried on its own, and nothing is dropped on a section.
  */
 export interface FeatureSectionView {
-  /** Unique within the group it lists: what its fold is remembered by. */
+  /** Unique within the frame it lists: what its fold is remembered by. */
   key: string
   /** A type's section, or a bore's inside a hole type's. */
   level: 'type' | 'bore'
@@ -77,7 +80,7 @@ const byBoreSize = (a: FeatureBore, b: FeatureBore): number =>
   a.diameter - b.diameter || depthOf(a) - depthOf(b)
 
 /**
- * A group's rows as the tree lists them: a section per feature type, in the order its first row was
+ * A frame's rows as the tree lists them: a section per feature type, in the order its first row was
  * assigned, each row in its assigned order — and a hole type's rows sectioned again by bore,
  * smallest first, any with no bore read yet after them. A row of no type read yet is under Other.
  */
@@ -183,23 +186,23 @@ const rowsByBore = (rows: ReadonlyArray<PlanFeatureRow>): Map<string, BoreRows> 
   return byBore
 }
 
-/** Every group of the tree, in tree order. */
-export const allGroups = <T extends PlanSetupView>(views: ReadonlyArray<T>): Array<T> =>
-  views.flatMap((view) => [view, ...allGroups(view.groups as Array<T>)])
+/** Every setup and frame of the tree, in tree order. */
+export const allViews = <T extends PlanSetupView>(views: ReadonlyArray<T>): Array<T> =>
+  views.flatMap((view) => [view, ...allViews(view.frames as Array<T>)])
 
-/** A group's rows as the tree lists them. */
+/** A view's rows as the tree lists them: its own orientations' (a 3+2 setup's are its frames'). */
 export const rowsOf = (group: PlanSetupView): Array<PlanFeatureRow> =>
   group.orientations.flatMap((orientation) => orientation.features)
 
-/** Whether a group lists a feature among its rows, its tag spelled in any case. */
+/** Whether a view lists a feature among its rows, its tag spelled in any case. */
 export const listsTag = (group: PlanSetupView, tag: string): boolean => {
   const key = tagKey(tag)
   return rowsOf(group).some((row) => tagKey(row.tag) === key)
 }
 
-/** A group's name with the groups it is in: `Group 1 › Side`. */
-export const groupPath = (setups: ReadonlyArray<PlanSetupView>, groupId: string): string => {
-  const groups = allGroups(setups)
+/** A frame's name with its setup's: `Setup 1 › Frame 2`. */
+export const viewPath = (setups: ReadonlyArray<PlanSetupView>, groupId: string): string => {
+  const groups = allViews(setups)
   const names: Array<string> = []
   let at = groups.find((group) => group.id === groupId)
   while (at) {
@@ -214,16 +217,14 @@ export { featureTypeLabel }
 
 /**
  * A plan's count of holds and of the directions they are machined from (FLD60): a setup is one
- * hold — an indexed one however many tilts it turns to, a 3 axis one however its work is grouped —
- * and each direction a frame is cut from is one orientation.
+ * hold — a 3+2 one however many tilts it turns to — and each direction it is cut from is one
+ * orientation.
  */
 export const planCounts = (
   setups: ReadonlyArray<PlanSetupView>,
 ): { setups: number; orientations: number } => ({
   setups: setups.length,
-  orientations: allGroups(setups)
-    .filter((view) => view.isFrame)
-    .reduce((sum, frame) => sum + frame.orientations.length, 0),
+  orientations: allViews(setups).reduce((sum, view) => sum + view.orientations.length, 0),
 })
 
 /**
@@ -245,9 +246,10 @@ export type FaceDirection = Pick<PlanOrientationView, 'direction' | 'directionIn
 /**
  * How one face shows on the part, as a kind the app gives a colour and a strength:
  *
- * - `direction`: a group's direction machines it — assigned there, or Toolpath's setup — shown in
- *   that direction's colour.
- * - `otherDirection`: with a group open, only other directions take it.
+ * - `direction`: a frame's direction machines it — assigned there, or Toolpath's setup — shown in
+ *   that direction's colour; `setupId` names the setup whose row it is (a frame's its setup's),
+ *   which tells apart two setups cutting it from one direction.
+ * - `otherDirection`: with a setup or frame open, only other directions take it.
  * - `atShape`: the part's stock body leaves it at its final surface, so nothing cuts it.
  * - `done`: marked done, so left alone.
  * - `notMachined`: nothing machines it.
@@ -255,36 +257,41 @@ export type FaceDirection = Pick<PlanOrientationView, 'direction' | 'directionIn
  * An open face — left to Toolpath — is not listed: it shows bare.
  */
 export type ShownFace =
-  | ({ region: number; kind: 'direction' } & FaceDirection)
+  | ({ region: number; kind: 'direction'; setupId?: string } & FaceDirection)
   | { region: number; kind: 'otherDirection' | 'atShape' | 'done' | 'notMachined' }
 
-/** Another direction that takes a face too: the app draws it across the face, in its colour. */
-export type SharedFace = { region: number } & FaceDirection
+/**
+ * Another direction that takes a face too, and the setup whose row it is (`setupId`), so two setups
+ * cutting it from one direction are each listed: the app draws it across the face, in the
+ * direction's colour.
+ */
+export type SharedFace = { region: number; setupId?: string } & FaceDirection
 
 /**
- * What the face kinds read of the plan: which group is open, and who lists each feature.
+ * What the face kinds read of the plan: which setup or frame is open, and who lists each feature.
  */
 interface ShownFacesInput {
   faces: Coverage['faces']
   setups: ReadonlyArray<PlanSetupView>
-  /** The open group's id; null with no group open. */
+  /** The open setup's or frame's id; null with none open. */
   openId: string | null
-  /** Direction colours on: every group shows. Off, only the open group and its insides. */
-  everyGroup?: boolean
+  /** Direction colours on: every frame shows. Off, only the open setup's or frame's. */
+  everyFrame?: boolean
 }
 
-/** A group's direction listing a feature, and whether it is the open group's own. */
+/** A frame's direction listing a feature, its setup, and whether it is selected. */
 interface OwnerRow {
   direction: FaceDirection
+  setupId: string
   selected: boolean
 }
 
 /**
- * The rows of a face's owners — each the direction of a group listing it, and whether that is the
- * open group's own direction — and the group open.
+ * The rows of a face's owners — each the direction of a frame listing it, and whether that is
+ * selected — and the setup or frame open.
  */
-const groupRows = ({ setups, openId }: ShownFacesInput) => {
-  const groups = allGroups(setups)
+const ownerRows = ({ setups, openId }: ShownFacesInput) => {
+  const groups = allViews(setups)
   const open = groups.find((group) => group.id === openId)
   const rows = ownerRowsByTag(groups, selectedIn(open))
   return {
@@ -294,20 +301,19 @@ const groupRows = ({ setups, openId }: ShownFacesInput) => {
 }
 
 /**
- * Whether a group's direction is the one selected. An open group's direction is: what is in it, or
- * in the groups inside it, from that direction. A tilt inside it, or another way a 3+2 setup turns
- * to, is another direction — read as the other groups are. With no group open, none is.
+ * Whether a direction is selected: every frame of the open setup's, the open frame's, or — open, a
+ * setup of Toolpath's turned to several — its first. Every other — another frame of an indexed
+ * setup, another way a 3+2 setup turns to — is another direction. With nothing open, none is.
  */
 const selectedIn = (
   open: PlanSetupView | undefined,
 ): ((group: PlanSetupView, orientation: PlanOrientationView) => boolean) => {
-  const inOpen = new Set(open ? allGroups([open]) : [])
-  const way = open?.orientations[0]?.direction
+  const inOpen = new Set(open ? allViews([open]) : [])
   return (group, orientation) =>
-    inOpen.has(group) && way !== undefined && sameDirection(orientation.direction, way)
+    inOpen.has(group) && (group !== open || orientation === open.orientations[0])
 }
 
-/** Each feature's rows, by its tag's key: the group's direction listing it. */
+/** Each feature's rows, by its tag's key: the direction of each view listing it. */
 const ownerRowsByTag = (
   groups: ReadonlyArray<PlanSetupView>,
   isSelected: (group: PlanSetupView, orientation: PlanOrientationView) => boolean,
@@ -319,9 +325,10 @@ const ownerRowsByTag = (
   for (const { group, orientation } of orientations) {
     const selected = isSelected(group, orientation)
     const direction = faceDirection(orientation)
+    const { setupId } = group
     for (const feature of orientation.features) {
       const key = tagKey(feature.tag)
-      rows.set(key, [...(rows.get(key) ?? []), { direction, selected }])
+      rows.set(key, [...(rows.get(key) ?? []), { direction, setupId, selected }])
     }
   }
   return rows
@@ -335,29 +342,28 @@ const faceDirection = ({ direction, directionIndex }: FaceDirection): FaceDirect
 
 /**
  * How each face shows, as `classifyFaces` reads the plan — the one rule for what machines each
- * face, in either view. An assigned face shows in its group's direction, and so does a face
+ * face, in either view. An assigned face shows in its frame's direction, and so does a face
  * Toolpath machines, in its setup's; a face at shape in its stock body is `atShape`, and a done face
- * `done`; an open face — left to Toolpath — is
- * not listed; a Not machined face is `notMachined`. With no group open every group shows, the
- * other directions of a shared face in `sharedFaces`; with one open, only its own direction does —
- * it and the groups inside it facing the same way (FLD59). A face only other directions take,
- * inside it or not, is `otherDirection`; `sharedFaces` lists those directions. With direction colours off (MAP73),
- * only the open group's direction shows.
+ * `done`; an open face — left to Toolpath — is not listed; a Not machined face is `notMachined`.
+ * With nothing open every frame shows, the other directions of a shared face in `sharedFaces`; with
+ * a setup or frame open, only its selected directions do (`selectedIn`). A face only other
+ * directions take is `otherDirection`; `sharedFaces` lists those directions. With direction
+ * colours off (MAP73), only the selected directions show.
  */
 export const shownFaces = ({
   uncovered = true,
   ...input
 }: ShownFacesInput & {
-  /** List what no group covers — Not machined. Off where the app shows something else there. */
+  /** List what no frame covers — Not machined. Off where the app shows something else there. */
   uncovered?: boolean
 }): Array<ShownFace> => {
-  const { faces, everyGroup = true } = input
-  const { open, rowsOf } = groupRows(input)
-  const showing = { groupOpen: open !== undefined, everyGroup }
-  const fromGroup = (face: Face): Array<ShownFace> => groupFace(face, rowsOf(face), showing)
+  const { faces, everyFrame = true } = input
+  const { open, rowsOf } = ownerRows(input)
+  const showing = { anyOpen: open !== undefined, everyFrame }
+  const fromFrame = (face: Face): Array<ShownFace> => faceOf(face, rowsOf(face), showing)
   return [
-    ...faces.assigned.flatMap(fromGroup),
-    ...faces.machined.flatMap(fromGroup),
+    ...faces.assigned.flatMap(fromFrame),
+    ...faces.machined.flatMap(fromFrame),
     ...faces.atShape.map((face) => ({ region: face.region, kind: 'atShape' as const })),
     ...faces.done.map((face) => ({ region: face.region, kind: 'done' as const })),
     ...(uncovered
@@ -370,64 +376,73 @@ export const shownFaces = ({
  * How a face shows from the rows of its owners (`own`): in the selected direction first; with no
  * group open, the first met; with one open, `otherDirection` where only other directions take it.
  */
-const groupFace = (
+const faceOf = (
   face: Face,
   own: ReadonlyArray<OwnerRow>,
-  { groupOpen, everyGroup }: { groupOpen: boolean; everyGroup: boolean },
+  { anyOpen, everyFrame }: { anyOpen: boolean; everyFrame: boolean },
 ): Array<ShownFace> => {
   const row = own.find((each) => each.selected) ?? own[0]
   if (!row) {
     return []
   }
-  const inDirection: ShownFace = { region: face.region, kind: 'direction', ...row.direction }
-  if (!groupOpen) {
-    return everyGroup ? [inDirection] : []
+  const inDirection: ShownFace = {
+    region: face.region,
+    kind: 'direction',
+    ...row.direction,
+    setupId: row.setupId,
+  }
+  if (!anyOpen) {
+    return everyFrame ? [inDirection] : []
   }
   if (row.selected) {
     return [inDirection]
   }
-  return everyGroup ? [{ region: face.region, kind: 'otherDirection' }] : []
+  return everyFrame ? [{ region: face.region, kind: 'otherDirection' }] : []
 }
 
 /**
- * With a group open, the other directions that take a face: each face a feature of another
- * direction includes — another group's, or a tilt inside the open one — lists that direction, so
- * a face touched from more than one direction shows each. With no group open, the first owner's
+ * With a setup or frame open, the other directions that take a face: each face a feature of another
+ * direction includes — another frame's, or another way a setup of Toolpath's turns to — lists that
+ * direction, so a face touched from more than one direction shows each. With nothing open, the first owner's
  * direction shows the face (`shownFaces`), and the remaining directions are listed here. A
- * direction once per face. Nothing with direction colours off.
+ * setup's direction once per face. Nothing with direction colours off.
  */
 export const sharedFaces = (input: ShownFacesInput): Array<SharedFace> => {
-  const { faces, everyGroup = true } = input
-  const { open, rowsOf } = groupRows(input)
-  if (!everyGroup) {
+  const { faces, everyFrame = true } = input
+  const { open, rowsOf } = ownerRows(input)
+  if (!everyFrame) {
     return []
   }
   const sharedOf = (face: Face): Array<SharedFace> => {
     const own = rowsOf(face)
-    const first = own[0]?.direction
+    const first = own[0]
     const others = open
       ? own.filter((row) => !row.selected)
-      : own.filter((row) => !first || !sameDirection(row.direction.direction, first.direction))
-    return uniqueDirections(others.map((row) => row.direction)).map((direction) => ({
+      : own.filter((row) => !first || !sameOwner(row, first))
+    return uniqueOwners(others).map((row) => ({
       region: face.region,
-      ...direction,
+      ...row.direction,
+      setupId: row.setupId,
     }))
   }
   return [...faces.assigned.flatMap(sharedOf), ...faces.machined.flatMap(sharedOf)]
 }
 
-/** Each direction once, in the order first met. */
-const uniqueDirections = (directions: ReadonlyArray<FaceDirection>): Array<FaceDirection> =>
-  directions.filter(
-    (each, at) =>
-      directions.findIndex((other) => sameDirection(other.direction, each.direction)) === at,
-  )
+/** Two rows of one setup's one direction. */
+const sameOwner = (a: OwnerRow, b: OwnerRow): boolean =>
+  a.setupId === b.setupId && sameDirection(a.direction.direction, b.direction.direction)
+
+/** Each setup's direction once, in the order first met. */
+const uniqueOwners = (rows: ReadonlyArray<OwnerRow>): Array<OwnerRow> =>
+  rows.filter((each, at) => rows.findIndex((other) => sameOwner(other, each)) === at)
 
 /**
- * The draft as the page lays it out: its groups, in its order and with its names, each listing
- * what is assigned in it in the order it was assigned (MP-5). Nothing of Toolpath's: the
- * constraints, and only those. An assigned tag the latest plan (`plan`) trimmed reads as `planView`
- * reads it, `Pocket (custom)`; with no plan, as the part labels it.
+ * The draft as the page lays it out: its setups, in its order and with its names, each listing what
+ * is stated in it in the order it was stated (MP-5) — a 3 axis setup as its one orientation, a 3+2
+ * setup in its frames (`framesOf`). Nothing of Toolpath's: the constraints, and only those. An
+ * assigned tag the latest plan (`plan`) trimmed reads as `planView` reads it, `Pocket (custom)`;
+ * with no plan, as the part labels it. Only features of the part's are rows: a setup's own are the
+ * app's to list (`customFeaturesOf`).
  */
 export const draftView = (
   draft: Pick<Constraints, 'setups'>,
@@ -435,27 +450,40 @@ export const draftView = (
   plan: WithTrimmedFeatures = null,
 ): Array<PlanSetupView> => {
   const trimmedFeatures = trimmedByTag(plan, part)
-  const placed = placedGroups(draft.setups)
-  const view = (here: PlacedGroup): PlanSetupView => ({
-    id: here.group.id,
-    name: here.group.name,
-    process: here.depth === 0 ? (here.setup.process ?? '3axis') : '3axis',
-    orientations: [
-      {
-        id: `${here.group.id}-0`,
-        direction: here.direction,
-        directionIndex: part.directionIndex(here.direction),
-        features: unique(here.group.features).map((tag) => featureRow(part, trimmedFeatures, tag)),
-      },
-    ],
-    depth: here.depth,
-    setupId: here.setup.id,
-    parentId: here.parent?.id ?? null,
-    orientation: here.orientation,
-    isFrame: here.frameId === here.group.id,
-    groups: placed.filter((child) => child.parent?.id === here.group.id).map(view),
+  const orientation = (
+    id: string,
+    direction: PlanSetupView['orientations'][number]['direction'],
+    features: ReadonlyArray<DraftFeature>,
+  ) => ({
+    id: `${id}-0`,
+    direction,
+    directionIndex: part.directionIndex(direction),
+    features: unique(features.flatMap((each) => (isTagFeature(each) ? [each.tag] : []))).map(
+      (tag) => featureRow(part, trimmedFeatures, tag),
+    ),
   })
-  return placed.filter((each) => each.depth === 0).map(view)
+  return draft.setups.map((setup: DraftSetup): PlanSetupView => ({
+    id: setup.id,
+    name: setup.name,
+    process: setup.process,
+    orientations:
+      setup.process === '3axis' ? [orientation(setup.id, setup.direction, setup.features)] : [],
+    depth: 0,
+    setupId: setup.id,
+    parentId: null,
+    isFrame: false,
+    frames: framesOf(setup).map((frame) => ({
+      id: frame.id,
+      name: frame.name,
+      process: setup.process,
+      orientations: [orientation(frame.id, frame.direction, frame.features)],
+      depth: 1,
+      setupId: setup.id,
+      parentId: setup.id,
+      isFrame: true,
+      frames: [],
+    })),
+  }))
 }
 
 /**
@@ -468,7 +496,7 @@ export const draftView = (
  * - `clause`: one of the clauses Toolpath lists, as it wrote it (`describeClause` names its setup
  *   and features). A refused plan spec's clause may name a setup, and a feature in it: `setup` and
  *   `feature` are their 0-based indexes in the spec as sent, which `planSpecOf`'s `sources` map
- *   back to the draft.
+ *   back to the draft (`refusedSpecOf`).
  */
 export type RefusalClause =
   | { kind: 'staleRegions' }
@@ -513,3 +541,16 @@ export const refusalClauses = (error: string | null): Array<RefusalClause> | nul
       }
     })
 }
+
+/**
+ * The plan spec a refused clause is of, as Toolpath was sent it from `draft` (`planSpecOf`): its
+ * setups, in the order of the spec's, and where each of their features came from (`sources`).
+ * With no analysis to state it by (`spec` null), no feature's source is known.
+ */
+export const refusedSpecOf = (
+  draft: SpecDraft,
+  spec: { preparationId: string; features: ReadonlyArray<SpecFeature> } | null,
+): { setups: Array<DraftSetup>; sources: Array<Array<SpecSource>> } => ({
+  setups: draft.setups,
+  sources: spec ? planSpecOf(draft, spec.preparationId, spec.features).sources : [],
+})

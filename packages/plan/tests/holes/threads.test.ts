@@ -17,6 +17,7 @@ import {
   type HoleThread,
 } from '../../src/holes/threads'
 import { planSpecOf } from '../../src/draft/custom'
+import { on, setup3, up } from '../draft/build'
 
 const m6 = statedThreadOf(catalogThread('ISO M6x1 6H Coarse')!)
 const m3 = statedThreadOf(catalogThread('ISO M3x0.5 6H Coarse')!)
@@ -113,8 +114,12 @@ describe('regionThreadingOf', () => {
     )
   })
 
-  it('goes into a plan spec only where some thread is stated', () => {
-    const draft = { setups: [], done: [] }
+  it('goes into the plan spec only where some thread is stated, whatever the setups’ machines', () => {
+    const draft = {
+      mayAddSetups: false,
+      setups: [setup3('a', up), ...on({ machineProfileId: 'm2' }, setup3('b', up))],
+      done: [],
+    }
     expect(planSpecOf(draft, 'p1', []).spec.regionThreading).toBeUndefined()
     const threads: Array<HoleThread> = [{ regions: [1], preparationId: 'p1', threading: null }]
     expect(planSpecOf({ ...draft, threads }, 'p1', []).spec.regionThreading).toEqual([

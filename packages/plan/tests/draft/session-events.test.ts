@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Constraints } from '../../src/draft/constraints'
+import { rulesOf } from './build'
 import {
   nextSession,
   startSession,
@@ -7,13 +8,13 @@ import {
   type SessionRules,
 } from '../../src/draft/session'
 
-const applied: Constraints = { setups: [], done: [], doneKernel: null }
+const applied: Constraints = { mayAddSetups: false, setups: [], done: [], doneKernel: null }
 
-const rules: SessionRules<Constraints> = { regionsOf: () => [], kernel: 'k1' }
+const rules: SessionRules<Constraints> = rulesOf()
 
 const refusedAct: SessionEvent<Constraints> = {
   type: 'action',
-  action: { kind: 'renameGroup', id: 'gone', name: 'Top' },
+  action: { kind: 'rename', id: 'gone', name: 'Top' },
 }
 
 describe('nextSession, an event type not on the list', () => {

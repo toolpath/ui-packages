@@ -87,7 +87,8 @@ export interface ExplodedPartProps {
   regionHighlights?: readonly RegionHighlight[]
   /**
    * Scopes a pick's ranked owners to one machining direction, as an index into
-   * the model's `candidateDirections`, as `<PartMesh activeDirection>` does.
+   * the model's `candidateDirections`, or past them into its `tiltDirections`,
+   * as `<PartMesh activeDirection>` does.
    */
   activeDirection?: number | null
   /**

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Toolpath Engine API",
-    "version": "1.53.0",
+    "version": "1.54.0",
     "description": "Public REST API for Toolpath engine operations.\n\n**Waiting for a job.** Every operation that queues work answers `202` with a `jobId`.\nWait for it with **Stream job updates** (`GET /v1/jobs/{id}/events`), a server-sent event\nstream that sends the job at once, sends it again on every change, and closes after\nsending `succeeded` or `failed`. Both are final. An attempt exceeding its configured\ndeadline (default 300 seconds) fails without retry. Exhausted queue deliveries are\nrecovered by the worker from its DLQ, usually within a few minutes after the last\ndelivery with healthy consumers; outages delay recovery. A job still queued after\n24 hours fails. Read the result as soon as the stream sends `succeeded`, and report the `error`\nas soon as it sends `failed`. Do not wait by calling **Get a job** or a result endpoint in\na loop: a stream is one request however long the job runs, while a loop spends one request\nof the key’s rate limit on every call. In a browser, read the stream with `fetch` and an\nSSE parser: `EventSource` cannot send the `Authorization` header.\n\n**Experimental.** Machining plans and toolpath calculation — creating, listing, and reading\nplans, calculating toolpaths, and reading toolpath results and machining time — and\nmulti-body CAD files, under the `Files` tag, are experimental: available now but still\ngaining functionality; planned additions include plan constraints and specifying material and\nstock, among others. You can build against them today, but they may change substantially in a\nminor release — reshaped, renamed, or removed — where the rest of the API keeps breaking\nchanges for a major version, apart from small ones with no material effect on clients. Every\nbreaking change is listed in the release notes, so check them before upgrading. Plan and\ntoolpath operations are grouped under the `Plans` and `Toolpaths` tags; every experimental\noperation, field, and schema is marked `x-toolpath-experimental`.\n\n**Units.** All dimensional values — in parts and in feature details — are in\nmillimetres; all angles are in degrees. Each part response also states this in its `units` field.\n\n**Browser use.** CORS is per API key: a request only receives an\n`Access-Control-Allow-Origin` header when its `Origin` is in the allowlist configured on the\nkey used (set when creating or editing the key in the portal). A key with no allowed origins\nis server-to-server only. A Bearer API key placed in client-side JavaScript is readable by\nanyone — restrict its origins, prefer a key granted read access only (writes made with it\nare rejected with 403 `read_only_key`), or proxy requests through your own server.\n\n**Access and billing.** An API key is granted read and write access separately in each area\nof the API — the core API (uploads, part display, holders, and jobs), DFM (part analysis,\nfeature datasheets, and plans), and Quoting (toolpaths and machining time) — and that access\ncan be edited on an existing key in the portal. Every operation states its area in its\n`x-toolpath-product` field (`core`, `dfm`, or `quoting`) and whether the call is billed in\n`x-toolpath-metered`. Reads are free but still belong to their product: reading a plan needs\nDFM access, and reading toolpaths needs Quoting. `GET` reads; every other method writes. A key\nwith no access to the operation’s area is refused with 403 `product_mismatch`; one with read\naccess used for a write is refused with 403 `read_only_key`."
   },
   "tags": [
@@ -941,7 +941,7 @@
             "items": {
               "$ref": "#/components/schemas/Vec3"
             },
-            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe directions a machine tilting `maxTiltDeg` would tilt to from the `candidateDirections`, which a setup is never along, in the order Toolpath chose them, a direction with only a profile included. A result read before they were recorded lists instead every `machiningDirection` of `features` that is not one of `candidateDirections`, in direction order (x, then y, then z). Their features are listed for a `planSpec` to state one with that `direction` in a setup within the tilt of it, but for profiles, which are never machined tilted; none has a datasheet yet. They are not trimmed for any setup: one over a region a setup would stand the part on is still listed, and stated in a plan it is planned as stated. A plan on a machine of another tilt, or held otherwise, may read them otherwise, under other `featureTag`s. Empty where `maxTiltDeg` is null.",
+            "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe directions a machine tilting `maxTiltDeg` would tilt to from the `candidateDirections`, which a setup is never along, in the order Toolpath chose them, a direction with only a profile included. A result read before they were recorded lists instead every `machiningDirection` of `features` that is not one of `candidateDirections`, in direction order (x, then y, then z). Their features are listed for a `planSpec` to state one with that `direction` in a setup within the tilt of it, but for profiles, which are never machined tilted; each has a datasheet as a candidate direction’s feature has. They are not trimmed for any setup: one over a region a setup would stand the part on is still listed, and stated in a plan it is planned as stated. A plan on a machine of another tilt, or held otherwise, may read them otherwise, under other `featureTag`s. Empty where `maxTiltDeg` is null.",
             "x-toolpath-experimental": true
           },
           "discoveredDirections": {
@@ -1738,7 +1738,7 @@
                 "type": "null"
               }
             ],
-            "description": "Generated machining detail, or null when this feature has no detail yet. Always null, however it is asked for, for a feature whose `machiningDirection` is one of its part result’s `tiltDirections` (experimental): none is collected for those yet."
+            "description": "Generated machining detail, or null when this feature has no detail yet. A feature whose `machiningDirection` is one of its part result’s `tiltDirections` (experimental) is measured from that direction; one of a result read before Engine API 1.54.0 has none until **Analyze part features** asks for it."
           },
           "contours": {
             "type": [
@@ -1751,7 +1751,7 @@
                 "$ref": "#/components/schemas/ContourCurve"
               }
             },
-            "description": "The feature’s plan-view outline, returned with `include=contours`: loops of exact segments and arcs, as x and y in mm in `toolFrame`, the frame its datasheet’s heights are in. A closed loop no other holds runs counterclockwise and an island inside one clockwise; a wall’s loops keep the material on their left. Empty for a feature with none — a hole, which is its circle; an undercut — and where the kernel could not project it; null where the feature has not been measured since Engine API 1.39.0, and always for a feature of one of its part result’s `tiltDirections` (experimental), which is never measured."
+            "description": "The feature’s plan-view outline, returned with `include=contours`: loops of exact segments and arcs, as x and y in mm in `toolFrame`, the frame its datasheet’s heights are in. A closed loop no other holds runs counterclockwise and an island inside one clockwise; a wall’s loops keep the material on their left. Empty for a feature with none — a hole, which is its circle; an undercut — and where the kernel could not project it; null where the feature has not been measured since Engine API 1.39.0."
           },
           "wallContours": {
             "type": [
@@ -1917,6 +1917,333 @@
           }
         },
         "description": "One curve of a feature’s plan-view contour: a straight segment or an arc, told apart by `kind`."
+      },
+      "MeasureFeaturesResponse": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Identifier of the queued measuring job, or null where nothing was queued: each feature stated is measured or refused already, or another request’s job is still measuring it. Read their states with **Get measured features**."
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Identifier of the measured feature."
+                },
+                "specKey": {
+                  "type": "string",
+                  "description": "The feature’s identity as stated, in its part’s region space: a hash of its direction, its regions in any order, and its stated type or none. The same statement answers the same measured feature."
+                }
+              },
+              "required": [
+                "id",
+                "specKey"
+              ]
+            },
+            "description": "One entry per feature stated, at its index."
+          }
+        },
+        "required": [
+          "jobId",
+          "features"
+        ],
+        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nThe measured features a request names, and the job measuring them.",
+        "x-toolpath-experimental": true
+      },
+      "MeasureFeaturesRequest": {
+        "type": "object",
+        "properties": {
+          "preparationId": {
+            "type": "string",
+            "pattern": "^(0|[1-9a-f][0-9a-f]{0,15})$",
+            "description": "The region space every index here is in: the `preparationId` of the part the indices were read from. One that is not the part’s current one is refused (409)."
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "regions": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
+                  },
+                  "minItems": 1,
+                  "maxItems": 20000,
+                  "description": "The feature’s regions, as indices into the part’s `regions`, in any order."
+                },
+                "featureType": {
+                  "type": "string",
+                  "enum": [
+                    "through_hole",
+                    "blind_hole",
+                    "through_pocket",
+                    "pocket",
+                    "open_pocket",
+                    "profile",
+                    "boss",
+                    "face",
+                    "sink",
+                    "chamfer",
+                    "fillet",
+                    "contour_surface",
+                    "filleted_pocket",
+                    "thread",
+                    "filleted_open_pocket",
+                    "filleted_blind_hole",
+                    "wall",
+                    "slanted_face",
+                    "inner_fillet",
+                    "outer_fillet",
+                    "synthetic_hole",
+                    "filleted_boss",
+                    "undercut_tslot",
+                    "undercut_dovetail",
+                    "undercut_filleted_tslot",
+                    "back_sink",
+                    "back_chamfer",
+                    "undercut_wall",
+                    "u_slot",
+                    "undercut_filleted_dovetail",
+                    "tapered_through_hole",
+                    "threaded_blind_hole",
+                    "threaded_through_hole",
+                    "circular_wall"
+                  ],
+                  "description": "The type the regions are read as, in the snake_case of a part feature’s `featureType`. State it to restate a feature as it is listed — by the part, or by a plan’s `planSpec` — since a type can say more than its regions do: a profile’s regions alone read as a wall. Leave it out for regions of your own, such as a listed feature’s regions edited, and they are read as the narrowest type they make. Regions that are not the type stated fail the job."
+                },
+                "direction": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "z"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The direction the feature is machined from, passed back exactly as served: one of the part’s `candidateDirections` or `tiltDirections`, or any other unit vector, which the part is analyzed from first."
+                }
+              },
+              "required": [
+                "regions",
+                "direction"
+              ],
+              "additionalProperties": false,
+              "description": "A feature to measure, named by its direction, its regions and, optionally, its type."
+            },
+            "minItems": 1,
+            "maxItems": 5000,
+            "description": "The features to measure. The response answers each at its index."
+          }
+        },
+        "required": [
+          "preparationId",
+          "features"
+        ],
+        "additionalProperties": false,
+        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nFeatures of a part, stated by region index, to measure without planning: a datasheet and contours for each, as a part feature has. At most 5000 features, of at most 100 directions, holding at most 20,000 region indices in all.",
+        "x-toolpath-experimental": true
+      },
+      "MeasuredFeaturesResponse": {
+        "type": "object",
+        "properties": {
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MeasuredFeature"
+            },
+            "description": "The measured features found."
+          },
+          "notFound": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Requested ids or tags that named no measured feature."
+          }
+        },
+        "required": [
+          "features",
+          "notFound"
+        ],
+        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nMeasured features of a part, by id or by tag.",
+        "x-toolpath-experimental": true
+      },
+      "MeasuredFeature": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identifier of the measured feature."
+          },
+          "specKey": {
+            "type": "string",
+            "description": "The feature’s identity as stated, in its part’s region space: a hash of its direction, its regions in any order, and its stated type or none. The same statement answers the same measured feature."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "measured",
+              "refused"
+            ],
+            "description": "`pending` until its job lands; then `measured`, with a datasheet, or `refused`, where the kernel refused the feature or it would not measure."
+          },
+          "featureTag": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Kernel feature tag of what the statement built, in lowercase hexadecimal, or null while pending and where the kernel refused the statement (a `refusal` other than `Unmeasured`, whose feature was built)."
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeasuredFeatureRefusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a `refused` feature has no datasheet, null otherwise. `kind` is the kernel’s verdict: `RefusedType` (its regions are not the type stated, `detail` saying why), `WithheldRegions` (`regions` the part withholds from its direction), `ReadsAsNothing` (no type stated, and its regions read as no feature), `UnpreparedDirection` (the part could not be read from its direction), `PreparationMismatch` (the part was prepared otherwise when measured, by another kernel release, say: state it again), `Unmeasured` (built, but it would not measure: `code` and `detail` say why), `InvalidArgument` (the kernel refused it as an argument, `detail` saying why), or `Unresolved` (the kernel refused it without a verdict on it, or, with the `code` `fallback_budget_spent`, its job ran out of time before reaching it: state it again). One stated again keeps its refusal until its new job lands."
+          },
+          "datasheet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureDatasheet"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Generated machining detail, or null unless `state` is `measured`."
+          },
+          "contours": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ContourCurve"
+              }
+            },
+            "description": "The feature’s plan-view outline, returned with `include=contours`, as a part feature’s is; null unless `state` is `measured`."
+          },
+          "wallContours": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ContourCurve"
+              }
+            },
+            "description": "An open pocket’s walls, returned with `include=contours`, as a part feature’s are; null where `contours` is."
+          },
+          "toolFrame": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "location": {
+                "$ref": "#/components/schemas/Vec3",
+                "description": "The frame’s origin, in part coordinates, mm."
+              },
+              "axis": {
+                "$ref": "#/components/schemas/Vec3",
+                "description": "Its z axis, unit length."
+              },
+              "refDirection": {
+                "$ref": "#/components/schemas/Vec3",
+                "description": "Its x axis, unit length and square to `axis`."
+              }
+            },
+            "required": [
+              "location",
+              "axis",
+              "refDirection"
+            ],
+            "description": "The tool frame the contours are in, returned with `include=contours`; null where `contours` is."
+          }
+        },
+        "required": [
+          "id",
+          "specKey",
+          "state",
+          "featureTag",
+          "refusal",
+          "datasheet"
+        ],
+        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nA feature measured on its own, and where its measuring stands.",
+        "x-toolpath-experimental": true
+      },
+      "MeasuredFeatureRefusal": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RefusedType",
+              "PreparationMismatch",
+              "UnpreparedDirection",
+              "WithheldRegions",
+              "ReadsAsNothing",
+              "Unmeasured",
+              "InvalidArgument",
+              "Unresolved"
+            ],
+            "description": "The kernel’s verdict."
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The regions the refusal names, ascending: a `RefusedType` rule’s, or those withheld."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Why, as the kernel says it: a `RefusedType` rule’s, or the error’s message."
+          },
+          "code": {
+            "type": "string",
+            "description": "An `Unmeasured`, `InvalidArgument` or `Unresolved` refusal’s category."
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false,
+        "description": "**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.\n\nWhy a measured feature has no datasheet, as the kernel said it.",
+        "x-toolpath-experimental": true
       },
       "QueuePartJobResponse": {
         "type": "object",
@@ -10182,7 +10509,7 @@
         "x-toolpath-product": "dfm",
         "x-toolpath-metered": true,
         "summary": "Analyze part features",
-        "description": "Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s `tiltDirections` (experimental) gets none: it is left out of the job, its datasheet stays null, and a request naming only such features is refused (`no_datasheet_features`).",
+        "description": "Queues detailed machining datasheets for selected features of an analyzed part and returns a job. Wait for the job with **Stream job updates** (`GET /v1/jobs/{id}/events`), then read the datasheets with **Get part features** (`GET /v1/parts/{id}/features`). A feature of one of its part result’s `tiltDirections` (experimental) gets one too, measured from its tilt direction, as analysis now measures them.",
         "parameters": [
           {
             "schema": {
@@ -10216,7 +10543,7 @@
             }
           },
           "400": {
-            "description": "The request is invalid, or every feature it names is of a tilt direction, which has no datasheet (`no_datasheet_features`); nothing is metered.",
+            "description": "The request is invalid, or it names features of tilt directions read for different tilts (`mixed_tilts`); nothing is metered.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10403,6 +10730,279 @@
           },
           "500": {
             "description": "The part features could not be retrieved.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication is temporarily unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/parts/{id}/measured-features": {
+      "post": {
+        "operationId": "measureFeatures",
+        "tags": [
+          "Features"
+        ],
+        "x-toolpath-product": "dfm",
+        "x-toolpath-metered": true,
+        "x-toolpath-experimental": true,
+        "summary": "Measure features",
+        "description": "Queues detailed machining datasheets for features stated by their direction, regions and, optionally, type, which the part need not list: features of your own, read as the kernel reads them. Answers one measured feature per feature stated, in order; read them with **Get measured features** (`GET /v1/parts/{id}/measured-features`). A feature stated before is the same measured feature: one already measured or refused, or being measured by a job still queued or running, is answered as it is, and a request of only such features queues nothing and is not metered (`jobId` null). A refusal that says nothing about the feature is not kept: one refused as `PreparationMismatch`, or as `Unresolved` with the code `fallback_budget_spent`, is measured again when stated again. Where a job is queued, wait for it with **Stream job updates** (`GET /v1/jobs/{id}/events`). A metered request counts as one DFM use, whatever its number of features. A request repeated with its Idempotency-Key answers its first job, however the part or its features have changed since.\n\n**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "example": "0195f02c-4b4a-7b5d-9b6e-8f139d5e2820"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "example": "measure-123"
+            },
+            "required": false,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeasureFeaturesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Each feature stated, as a measured feature, and the job measuring those not yet measured, if any; wait for it on `GET /v1/jobs/{id}/events`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeasureFeaturesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid; nothing is metered.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The organization has used its included quota for this operation and is out of usage credits or over its monthly spend limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key may not perform this operation: it has no access to this part of the API, it may only read it, or its creator has not met the organization’s two-factor requirement.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The part does not exist.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The part has not been analyzed (`part_not_analyzed`), its regions are not those of `preparationId` (`stale_regions`: analyze the part again and read its regions afresh), its source has not been uploaded or changed after work began on it (`part_source_changed`), or the Idempotency-Key was already used for a different operation; nothing is metered.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The measuring job could not be created.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication is temporarily unavailable, or the job could not be sent to the processing queue (`job_dispatch_failed`) and was not created. Retry the request; reusing its Idempotency-Key is safe.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getMeasuredFeatures",
+        "tags": [
+          "Features"
+        ],
+        "x-toolpath-product": "dfm",
+        "x-toolpath-metered": false,
+        "x-toolpath-experimental": true,
+        "summary": "Get measured features",
+        "description": "Returns measured features of the part, by the ids **Measure features** (`POST /v1/parts/{id}/measured-features`) answered, or by the feature tags a plan names: each with where its measuring stands, its tag, and its datasheet or why it has none. A plan measures the features it names that the part does not list, so each such tag is found here once its plan succeeds. Pass `include=contours` for each feature’s plan-view outline as well.\n\n**Experimental.** Available now and still gaining functionality. It may change in breaking ways in a minor API release; each such change is listed in the release notes, so check them before upgrading.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "example": "0195f02c-4b4a-7b5d-9b6e-8f139d5e2820"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated measured feature ids, as a measure request answered them."
+            },
+            "required": false,
+            "description": "Comma-separated measured feature ids, as a measure request answered them.",
+            "name": "ids",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated feature tags, in lowercase hex, as a plan names them."
+            },
+            "required": false,
+            "description": "Comma-separated feature tags, in lowercase hex, as a plan names them.",
+            "name": "tags",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "contours",
+              "description": "Comma-separated extras to return beside each datasheet. `contours` adds each feature’s `contours`, `wallContours`, and the `toolFrame` they are in."
+            },
+            "required": false,
+            "description": "Comma-separated extras to return beside each datasheet. `contours` adds each feature’s `contours`, `wallContours`, and the `toolFrame` they are in.",
+            "name": "include",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The measured features found, and any ids or tags that named none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeasuredFeaturesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid: state `ids` or `tags`, not both.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is missing or invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key may not perform this operation: it has no access to this part of the API, it may only read it, or its creator has not met the organization’s two-factor requirement.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The part does not exist.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The part is older than the retention window and is no longer available.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The measured features could not be retrieved.",
             "content": {
               "application/problem+json": {
                 "schema": {

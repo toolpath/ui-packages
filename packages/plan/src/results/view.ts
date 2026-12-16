@@ -1,7 +1,14 @@
-import type { EnginePlan, EnginePlanSetup } from './plan'
-import { framesOf, sameDirection, type Constraints, type Frame } from '../draft/constraints'
-import { allGroups, draftView, listsTag } from '../details/view'
-import { tagKey } from '../faces/coverage'
+import type { EnginePlan, EnginePlanSetup, PlanDirection } from './plan'
+import {
+  frameIdOf,
+  framesOf,
+  plannedSetups,
+  sameDirection,
+  type Constraints,
+  type DraftSetup,
+} from '../draft/constraints'
+import { draftRef, type DraftRef } from '../draft/refusals'
+import { planFeaturesOf, tagKey, type CoverageFeature } from '../faces/coverage'
 import {
   planView,
   type PlanFeatureRow,
@@ -12,9 +19,17 @@ import {
 
 /*
   Toolpath's plan as the Results view lays it out: its setups in machining order, each named by the
-  constraint group it was planned from — matched by direction, since Toolpath keeps stated setups
-  in their order but leaves out one with nothing to machine — with its rows, each with the tool that
-  cuts it. No times: the plan says what is cut, and how long it takes is another answer.
+  setup of the constraints it was planned from — the stated setup Toolpath says it came from
+  (`plannedSetups`) — with its rows, each with the tool that cuts it. No times: the plan says what
+  is cut, and how long it takes is another answer.
+
+  A 3+2 setup's rows are grouped into frames by each feature's own direction in the plan: the
+  `machiningDirection` of the feature its tag names (`planFeaturesOf`: the report's, else one the
+  plan trimmed or added from a tilt), never an action's. A row whose feature has none is in the
+  setup's own direction; with none for any row, the setup is one frame. The frames are the setup's
+  frames in Plan Part (`framesOf`), with their ids and names, then any other direction, numbered
+  after them. A setup of the plan planned from it is machined from the same ways (`waysOf`), so
+  what paints its faces reads them as the tree does.
 */
 
 /** A row's red mark: nothing cuts it, or a pass roughs it but none finishes it (MP-22). */
@@ -25,199 +40,315 @@ export interface ResultsFeatureRow extends PlanFeatureRow {
   /** The tools whose passes cut it, each once; null where none does. */
   tool: string | null
   mark: UnmachinedMark
+  /**
+   * The direction its feature is read from in the plan (`machiningDirection`, by `planFeaturesOf`):
+   * its frame in a 3+2 setup. Absent where no feature it names says.
+   */
+  direction?: PlanDirection
 }
 
 /** A setup of Toolpath's plan, as the Results tree lists it. */
-export interface ResultsSetupView extends PlannedSetupView {
+export interface ResultsSetupView
+  extends PlannedSetupView, Pick<EnginePlanSetup, 'statedSetup' | 'workholding' | 'machineName'> {
   /** Its place in the plan: `plan.setups[idx]`. */
   idx: number
   /** Each feature it takes once, in the order its orientations list them. */
   rows: Array<ResultsFeatureRow>
-  /** The constraint frame it was planned from — one facing a way it is cut from — or null for one Toolpath added. */
-  fromGroup: string | null
+  /** Its passes, as the plan has them. */
+  actions: EnginePlanSetup['actions']
+  /** The setup of the constraints it was planned from, or null for one Toolpath added. */
+  fromSetup: string | null
 }
 
 /**
- * A group of the constraints the plan is of, as the Results tree lists it — where `draftView` puts
- * it, with its name and the groups inside it — or a setup no group faces, after them. A group's
- * one orientation lists its rows.
+ * A setup of the constraints the plan is of, as the Results tree lists it — with its name, what
+ * Toolpath machines in it and, for a 3+2 setup whose rows' directions are known, its frames — or a
+ * setup Toolpath added, after them.
  */
-export interface ResultsGroupView extends PlanSetupView {
-  /** The setup it is machined in, `plan.setups[idx]`; null where Toolpath left its way out. */
+export interface ResultsTreeView extends PlanSetupView {
+  /** The first of Toolpath's setups it is machined in, `plan.setups[idx]`; null for none. */
   idx: number | null
-  /**
-   * What that setup machines in it: the features pinned in it, and in a frame the rest of the
-   * setup's from its way — those Toolpath placed itself.
-   */
+  /** What Toolpath's setups planned from it machine: in a frame, from its direction. */
   rows: Array<ResultsFeatureRow>
-  groups: Array<ResultsGroupView>
+  frames: Array<ResultsTreeView>
   /**
-   * A setup Toolpath added after the constraints' own: no group faces it, though some are stated.
-   * Absent for a group, and for every setup where none is stated.
+   * A setup Toolpath added after the constraints' own. Absent for the constraints' own, and for
+   * every setup where none is stated.
    */
   added?: true
 }
 
 export interface ResultsView {
   setups: Array<ResultsSetupView>
+  /** The setups as the constraints hold them, then each Toolpath added; with none stated, its setups. */
+  tree: Array<ResultsTreeView>
+  /** Setups of the constraints no setup was planned from: nothing to machine from there. */
+  leftOut: Array<DraftRef>
   /**
-   * The groups as the constraints nest them, then each setup no group faces, as `Setup N`; with no
-   * constraints, the setups.
+   * The setups as their faces are shown (`shownFaces`): one planned from a 3+2 setup in frames, as
+   * Plan Part shows a 3+2 setup, each frame with the id of its tree's frame; every other as it is.
    */
-  tree: Array<ResultsGroupView>
-  /** Constraint frames no setup was planned from: nothing to machine from there, so left out. */
-  leftOut: Array<{ groupId: string; name: string }>
+  faceSetups: Array<PlanSetupView>
 }
 
-const EMPTY: ResultsView = { setups: [], tree: [], leftOut: [] }
+const EMPTY: ResultsView = { setups: [], tree: [], leftOut: [], faceSetups: [] }
 
 /**
- * Toolpath's plan laid out for the Results view. A setup takes the name of the first constraint
- * frame facing a direction it is cut from — a tilt's, with its setup's (`Setup 1 › Tilt`) — else
- * `Setup N`; the frames no setup faces are `leftOut`. The frames are the constraints the plan is
- * of, as saved: with none (edits not saved, or the plan of an earlier version) nothing is named and
- * nothing is left out.
+ * Toolpath's plan laid out for the Results view. A setup takes the name of the setup of the
+ * constraints it was planned from (`plannedSetups`), else `Setup N`; the constraints' setups no
+ * setup is planned from are `leftOut`. The setups are the constraints the plan is of, as saved:
+ * with none (edits not saved, or the plan of an earlier version) nothing is named and nothing is
+ * left out.
  */
 export const resultsView = ({
   plan,
   constraints,
   part,
+  reportFeatures = [],
 }: {
   plan: EnginePlan | null
   /** The saved constraints the plan is of; null where it is not of the constraints as saved. */
   constraints: Pick<Constraints, 'setups'> | null
   part: PlanPart
+  /**
+   * The part's features as analyzed, each with its direction: with the plan's trimmed features,
+   * what a 3+2 setup's rows are framed by. None before the analysis is read.
+   */
+  reportFeatures?: ReadonlyArray<CoverageFeature & { machiningDirection?: PlanDirection }>
 }): ResultsView => {
   if (!plan) {
     return EMPTY
   }
-  const frames = framesOf(constraints?.setups ?? [])
-  const planned = planView(plan, part).map((view, idx) => ({
-    view,
-    idx,
-    facing: framesFacing(view, frames),
+  const stated = constraints?.setups ?? []
+  const views = planView(plan, part)
+  const refs = views.map((view, idx) => ({
+    directions: view.orientations.map((orientation) => orientation.direction),
+    statedSetup: plan.setups[idx]?.statedSetup,
+    workholding: plan.setups[idx]?.workholding,
   }))
-  const matched = new Set(planned.flatMap(({ facing }) => facing.map((frame) => frame.id)))
-  const setups = planned.map((each) => resultsSetup(each, plan.setups[each.idx]!, frames))
+  const matched = plannedSetups(stated, refs)
+  const directions: Directions = new Map(
+    planFeaturesOf(reportFeatures, plan).flatMap(({ tag, machiningDirection }) =>
+      machiningDirection ? [[tagKey(tag), machiningDirection] as const] : [],
+    ),
+  )
+  const setups = views.map((view, idx) =>
+    resultsSetup(view, idx, plan.setups[idx]!, matched[idx] ?? null, directions, part),
+  )
+  const of = (setup: DraftSetup) => setups.filter((each) => each.fromSetup === setup.id)
   return {
     setups,
-    tree: resultsTree(
-      draftView({ setups: constraints?.setups ?? [] }, part, plan),
-      setups,
-      planned.map(({ view }) => view.name),
-    ),
-    leftOut: frames
-      .filter((frame) => !matched.has(frame.id))
-      .map((frame) => ({ groupId: frame.id, name: frameName(frame, frames) })),
+    tree: [
+      ...stated.map((setup) => statedView(setup, of(setup), part)),
+      ...setups
+        .filter((setup) => setup.fromSetup === null)
+        .map((setup) => ({
+          ...setup,
+          name: views[setup.idx]!.name,
+          frames: [],
+          ...(stated.length > 0 ? { added: true as const } : {}),
+        })),
+    ],
+    leftOut: stated.filter((setup) => of(setup).length === 0).map(draftRef),
+    faceSetups: setups.map((setup, idx) => faceSetup(setup, matched[idx] ?? null)),
   }
 }
 
-/** A frame's name, with its setup's where it is a tilt: `Setup 1 › Tilt`. */
-const frameName = (frame: Frame, frames: ReadonlyArray<Frame>): string => {
-  const hold = frame.id === frame.holdId ? null : frames.find((each) => each.id === frame.holdId)
-  return hold ? `${hold.name} › ${frame.name}` : frame.name
-}
+/**
+ * A setup of the plan as its faces are shown. Planned from a 3+2 setup, its orientations are its
+ * frames, each with the id of the tree's frame from that way (`frameIdOf`): open, every frame is
+ * selected; a frame open, only that one, as in Plan Part (`shownFaces`). Every other, as it is.
+ */
+const faceSetup = (setup: ResultsSetupView, from: DraftSetup | null): PlanSetupView =>
+  from?.process === '3+2'
+    ? {
+        ...setup,
+        orientations: [],
+        frames: setup.orientations.map((orientation) => ({
+          id: frameIdOf(from.id, orientation.direction),
+          name: setup.name,
+          process: setup.process,
+          orientations: [orientation],
+          depth: 1,
+          setupId: setup.setupId,
+          parentId: setup.id,
+          isFrame: true,
+          frames: [],
+        })),
+      }
+    : setup
+
+/** Each feature's direction in the plan, by lower-case tag. */
+type Directions = ReadonlyMap<string, PlanDirection>
 
 /**
- * Every frame facing a way the setup is cut from: a stated 3+2 setup comes back as one setup with
- * its tilts among its orientations, so its tilt frames are matched here too.
+ * One setup of the plan, named by the setup it was planned from, with its rows and what it was
+ * planned with: its stated setup, workholding and machine, where the plan says. Planned from a 3+2
+ * setup, it is machined from each way its tree's frames are (`waysOf`), each taking the features
+ * it lists that are cut from there, whatever orientations the plan gives it.
  */
-const framesFacing = (view: PlannedSetupView, frames: ReadonlyArray<Frame>): Array<Frame> =>
-  view.orientations.flatMap((orientation) => {
-    const frame = frames.find((each) => sameDirection(each.direction, orientation.direction))
-    return frame ? [frame] : []
-  })
-
-/** A setup of the plan as laid out: its place in the plan, and every frame facing it. */
-interface FacedSetup {
-  view: PlannedSetupView
-  idx: number
-  facing: ReadonlyArray<Frame>
-}
-
-/** One setup of the plan, named by the first frame facing it, with its rows. */
 const resultsSetup = (
-  { view, idx, facing }: FacedSetup,
+  view: PlannedSetupView,
+  idx: number,
   setup: EnginePlanSetup,
-  frames: ReadonlyArray<Frame>,
+  from: DraftSetup | null,
+  directions: Directions,
+  part: PlanPart,
 ): ResultsSetupView => {
-  const frame = facing[0]
+  const rows = setupRows(view, setup, directions)
   return {
     ...view,
+    ...(from ? framedOrientations(view, from, rows, part) : {}),
     idx,
-    name: frame ? frameName(frame, frames) : view.name,
-    rows: setupRows(view, setup),
-    fromGroup: frame?.id ?? null,
+    name: from?.name ?? view.name,
+    rows,
+    actions: setup.actions,
+    fromSetup: from?.id ?? null,
+    ...(setup.statedSetup === undefined ? {} : { statedSetup: setup.statedSetup }),
+    ...(setup.workholding === undefined ? {} : { workholding: setup.workholding }),
+    ...(setup.machineName === undefined ? {} : { machineName: setup.machineName }),
   }
 }
 
 /**
- * The groups with what Toolpath machines in each, then the setups no group faces, named as
- * `planView` names them. A group is machined in the first setup cut from its way: a 3+2 setup
- * Toolpath came back with holds each of its frames, and the groups following them.
+ * A planned setup's orientations as the frames of the 3+2 setup it was planned from: one per way
+ * with a feature it lists (`waysOf`), with those features. None for a 3 axis setup, or where no
+ * row's direction is known.
  */
-const resultsTree = (
-  groups: ReadonlyArray<PlanSetupView>,
-  setups: ReadonlyArray<ResultsSetupView>,
-  /** Each setup's name as `planView` gives it, by its place in the plan. */
-  plannedNames: ReadonlyArray<string>,
-): Array<ResultsGroupView> => {
-  const every = allGroups(groups)
-  const wayOf = (group: PlanSetupView) => group.orientations[0]!.direction
-  const machinedIn = (group: PlanSetupView) =>
-    setups.find((setup) =>
-      setup.orientations.some((orientation) => sameDirection(orientation.direction, wayOf(group))),
-    )
-  /**
-   * A setup's row's group: the one it is pinned in, else the frame facing the way the setup lists
-   * it from, else the setup's first frame.
-   */
-  const homeOf = (setup: ResultsSetupView, tag: string): string => {
-    const key = tagKey(tag)
-    const machinedHere = every.filter((group) => machinedIn(group) === setup)
-    const frames = machinedHere.filter((group) => group.isFrame)
-    const listedFrom = setup.orientations.find((orientation) =>
-      orientation.features.some((row) => tagKey(row.tag) === key),
-    )
-    const frame = listedFrom
-      ? frames.find((group) => sameDirection(wayOf(group), listedFrom.direction))
-      : undefined
-    // Never empty: a group's frame faces its way, so is machined in its setup too.
-    return (machinedHere.find((group) => listsTag(group, tag)) ?? frame ?? frames[0]!).id
+const framedOrientations = (
+  view: PlannedSetupView,
+  from: DraftSetup,
+  rows: ReadonlyArray<ResultsFeatureRow>,
+  part: PlanPart,
+): Pick<PlannedSetupView, 'process' | 'orientations'> | null => {
+  const listed = new Map(listedOnce(view).map((feature) => [tagKey(feature.tag), feature]))
+  const orientations = (waysOf(from, rows) ?? [])
+    .map(({ direction, rows: cut }) => ({
+      direction,
+      features: cut.flatMap((row) => listed.get(tagKey(row.tag)) ?? []),
+    }))
+    .filter((way) => way.features.length > 0)
+    .map(({ direction, features }, at) => ({
+      id: `${view.id}-${at}`,
+      direction,
+      directionIndex: part.directionIndex(direction),
+      features,
+    }))
+  return orientations.length > 0
+    ? { process: orientations.length > 1 ? '3+2' : '3axis', orientations }
+    : null
+}
+
+/**
+ * The ways a 3+2 setup's rows are cut from, each with its rows: by each row's direction in the
+ * plan, else the setup's own. Plan Part's frames come first (`framesOf`), each in its place and
+ * kept with no row, then the plan's other directions. Null for a 3 axis setup, or where no row's
+ * direction is known: it is then one way, its own.
+ */
+const waysOf = (
+  setup: DraftSetup,
+  rows: ReadonlyArray<ResultsFeatureRow>,
+): Array<{ direction: PlanDirection; rows: Array<ResultsFeatureRow> }> | null => {
+  if (setup.process === '3axis' || !rows.some((row) => row.direction)) {
+    return null
   }
-  const view = (group: PlanSetupView): ResultsGroupView => {
-    const setup = machinedIn(group)
-    const rows = setup ? setup.rows.filter((row) => homeOf(setup, row.tag) === group.id) : []
+  const wayOf = (row: ResultsFeatureRow) => row.direction ?? setup.direction
+  return [...framesOf(setup).map((frame) => frame.direction), ...rows.map(wayOf)]
+    .filter((each, at, all) => all.findIndex((other) => sameDirection(other, each)) === at)
+    .map((direction) => ({
+      direction,
+      rows: rows.filter((row) => sameDirection(wayOf(row), direction)),
+    }))
+}
+
+/**
+ * A setup of the constraints with what Toolpath's setups planned from it machine, each feature
+ * once: a 3+2 setup's in frames by each feature's direction in the plan (its row's), where any
+ * is known; else as the setup's one orientation. Its frames are its Plan Part frames (`framesOf`)
+ * that have a row, then each other direction, numbered after them.
+ */
+const statedView = (
+  setup: DraftSetup,
+  machinedIn: ReadonlyArray<ResultsSetupView>,
+  part: PlanPart,
+): ResultsTreeView => {
+  const rows = unionOfRows(machinedIn.flatMap((each) => each.rows))
+  const orientation = (
+    id: string,
+    direction: PlanDirection,
+    features: Array<ResultsFeatureRow>,
+  ) => ({
+    id: `${id}-0`,
+    direction,
+    directionIndex: part.directionIndex(direction),
+    features,
+  })
+  const base = {
+    id: setup.id,
+    name: setup.name,
+    process: setup.process,
+    depth: 0,
+    setupId: setup.id,
+    parentId: null,
+    isFrame: false,
+    idx: machinedIn[0]?.idx ?? null,
+  }
+  const ways = waysOf(setup, rows)
+  if (!ways) {
     return {
-      ...group,
-      orientations: [{ ...group.orientations[0]!, features: rows }],
-      idx: setup?.idx ?? null,
+      ...base,
+      orientations: [orientation(setup.id, setup.direction, rows)],
       rows,
-      groups: group.groups.map(view),
+      frames: [],
     }
   }
-  const faced = new Set(every.map(machinedIn))
-  // Toolpath's own only where no group faces any way it is cut from: a second setup from a stated
-  // way is the planner splitting that group's work, not a folder it added.
-  const stated = (setup: ResultsSetupView) =>
-    setup.orientations.some((orientation) =>
-      every.some((group) => sameDirection(wayOf(group), orientation.direction)),
-    )
-  return [
-    ...groups.map(view),
-    ...setups
-      .filter((setup) => !faced.has(setup))
-      .map((setup) => ({
-        ...setup,
-        name: plannedNames[setup.idx]!,
-        groups: [],
-        ...(groups.length > 0 && !stated(setup) ? { added: true as const } : {}),
-      })),
-  ]
+  // Each keeps its name by its place among the ways, Plan Part's frames first.
+  const frames = ways
+    .map((way, at) => ({ ...way, name: `Frame ${at + 1}` }))
+    .filter((way) => way.rows.length > 0)
+    .map(({ direction, name, rows: cut }): ResultsTreeView => {
+      const id = frameIdOf(setup.id, direction)
+      return {
+        ...base,
+        id,
+        name,
+        orientations: [orientation(id, direction, cut)],
+        depth: 1,
+        parentId: setup.id,
+        isFrame: true,
+        rows: cut,
+        frames: [],
+      }
+    })
+  return { ...base, orientations: [], rows, frames }
+}
+
+/** How short a row is left: cut, not finished, not machined. */
+const MARK_RANK: Record<string, number> = { false: 0, notFinished: 1, notMachined: 2 }
+
+/**
+ * Rows of the setups planned from one setup, each feature once, where it is first listed: the row
+ * cutting it most where they differ — a setup the planner split leaves a feature it cut in one part
+ * not machined in another, and it is cut.
+ */
+const unionOfRows = (rows: ReadonlyArray<ResultsFeatureRow>): Array<ResultsFeatureRow> => {
+  const byTag = new Map<string, ResultsFeatureRow>()
+  for (const row of rows) {
+    const key = tagKey(row.tag)
+    const had = byTag.get(key)
+    if (!had || MARK_RANK[String(row.mark)]! < MARK_RANK[String(had.mark)]!) {
+      byTag.set(key, row)
+    }
+  }
+  return [...byTag.values()]
 }
 
 /** A setup's rows: each feature it lists once, then what it was meant to machine and lists not. */
-const setupRows = (view: PlannedSetupView, setup: EnginePlanSetup): Array<ResultsFeatureRow> => {
+const setupRows = (
+  view: PlannedSetupView,
+  setup: EnginePlanSetup,
+  directions: Directions,
+): Array<ResultsFeatureRow> => {
   const listed = listedOnce(view)
   const listedKeys = new Set(listed.map((feature) => feature.tag.toLowerCase()))
   // What the setup was meant to machine and no pass cuts, where it is not a row already.
@@ -226,10 +357,12 @@ const setupRows = (view: PlannedSetupView, setup: EnginePlanSetup): Array<Result
   const notMachined = new Set(view.notMachined.map((row) => row.tag.toLowerCase()))
   return [...listed, ...unlisted].map((feature) => {
     const key = feature.tag.toLowerCase()
+    const direction = directions.get(key)
     return {
       ...feature,
       tool: toolsCutting(setup, key),
       mark: markOf(key, notFinished, notMachined),
+      ...(direction ? { direction } : {}),
     }
   })
 }

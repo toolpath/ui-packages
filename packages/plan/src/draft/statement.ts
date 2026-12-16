@@ -1,8 +1,15 @@
 import type { PlanDirection } from '../results/plan'
-import { framesOf, type DraftSetup } from './constraints'
+import {
+  directionsOf,
+  featureDirection,
+  isTagFeature,
+  sameDirection,
+  type DraftSetup,
+} from './constraints'
 
 /*
-  What the draft tells Toolpath on Apply: the request's `setupPlan`.
+  What the draft tells Toolpath on Apply where the part's analysis numbers no regions: the request's
+  `setupPlan`.
 */
 
 /**
@@ -14,18 +21,31 @@ export interface Statement {
 }
 
 /**
- * What the draft tells Toolpath: every frame, in tree order, each a 3-axis setup of its own with
- * its assignments — a floor Toolpath appends to. Null with no frames: Toolpath plans the part
- * itself. Setup `i` of the statement is frame `i`.
+ * What the draft tells Toolpath: each setup, in draft order, as a 3-axis setup of the statement for
+ * each direction it states features from (`directionsOf`: its own first, then a 3+2 setup's other
+ * frames), each with its tags from there — a floor Toolpath appends to. A `setupPlan` states one
+ * direction a setup and no tilt, so a 3+2 setup's frames are stated as setups of their own, as they
+ * were before setups tilted. A 3 axis setup is one setup of the statement, so where every setup is,
+ * setup `i` of the statement is the draft's setup `i`. Null with no setups: Toolpath plans the part
+ * itself.
  */
-export const statementOf = (setups: ReadonlyArray<DraftSetup>): Statement | null => {
-  const frames = framesOf(setups)
-  if (frames.length === 0) {
-    return null
-  }
-  return {
-    setups: frames.map((frame) => ({
-      orientations: [{ direction: frame.direction, features: frame.features }],
-    })),
-  }
-}
+export const statementOf = (setups: ReadonlyArray<DraftSetup>): Statement | null =>
+  setups.length === 0
+    ? null
+    : {
+        setups: setups.flatMap((setup) =>
+          directionsOf(setup).map((direction) => ({
+            orientations: [
+              {
+                direction,
+                features: setup.features.flatMap((feature) =>
+                  isTagFeature(feature) &&
+                  sameDirection(featureDirection(setup, feature), direction)
+                    ? [feature.tag]
+                    : [],
+                ),
+              },
+            ],
+          })),
+        ),
+      }

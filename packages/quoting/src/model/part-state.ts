@@ -180,12 +180,13 @@ export const isWaiting = (state: PartState): boolean =>
   state.kind === 'updating'
 
 /**
- * Its plan and inputs can't be edited yet: Toolpath is working on the part and has no plan of it to
- * edit. Once it has planned the setups (`planned`), they are edited while their times are on the
- * way — a save then is kept, and planned as soon as the run under way lands.
+ * Its plan and inputs can't be edited yet: Toolpath is still reading the model, so there is nothing
+ * to state them against, and has planned nothing of it (`planned`). Once the model is read they are
+ * edited whether Toolpath is planning the part or not, its first plan included — a save then is
+ * kept, and planned as soon as the run under way lands.
  */
 export const isEditLocked = (state: PartState, planned: boolean): boolean =>
-  isWaiting(state) && !planned
+  modelOf(state) === 'waiting' && !planned
 
 /** It has machining times to show — current, or the last good ones. */
 export const hasTimes = (state: PartState): boolean =>

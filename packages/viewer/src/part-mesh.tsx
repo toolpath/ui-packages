@@ -93,7 +93,8 @@ export interface PartMeshProps {
   hover?: boolean
   /**
    * Scopes a pick to one machining direction, as an index into the model's
-   * `candidateDirections`. A face that direction cannot reach then picks to
+   * `candidateDirections`, or past them into its `tiltDirections`
+   * (`activeDirectionOf`). A face that direction cannot reach then picks to
    * nothing, which is a real answer rather than a missed click.
    */
   activeDirection?: number | null

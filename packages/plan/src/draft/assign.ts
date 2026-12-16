@@ -10,6 +10,7 @@ import {
   type DraftSetup,
   type Constraints,
   type AssignedFeature,
+  type FrameRef,
   type PlanRules,
 } from './constraints'
 import type { PlanDirection } from '../results/plan'
@@ -29,7 +30,7 @@ import { coversAll } from '../faces/coverage'
 export type AssignContext = PlanRules
 
 /**
- * The person's assignments a new assignment of `tag` replaces: each one, in any group, whose every
+ * The person's assignments a new assignment of `tag` replaces: each one, in any setup, whose every
  * face it covers — another direction's reading of those faces, or a smaller feature inside it. One
  * it only overlaps stays.
  */
@@ -49,12 +50,22 @@ export const replacedBy = (
 export const unmarkAssigned = (
   plan: Constraints,
   tags: ReadonlyArray<string>,
-  context: AssignContext,
+  context: Pick<AssignContext, 'kernel' | 'regionsOf'>,
+): { intent: Constraints; unmarked: Array<number> } =>
+  unmarkRegions(
+    plan,
+    tags.flatMap((tag) => [...context.regionsOf(tag)]),
+    context,
+  )
+
+/** The plan with these faces no longer done, and those that were, ascending. */
+export const unmarkRegions = (
+  plan: Constraints,
+  regions: ReadonlyArray<number>,
+  context: Pick<AssignContext, 'kernel'>,
 ): { intent: Constraints; unmarked: Array<number> } => {
   const done = new Set(currentFor(plan.done, plan.doneKernel, context.kernel))
-  const unmarked = [...new Set(tags.flatMap((tag) => context.regionsOf(tag)))]
-    .filter((region) => done.has(region))
-    .sort((a, b) => a - b)
+  const unmarked = [...new Set(regions)].filter((region) => done.has(region)).sort((a, b) => a - b)
   return {
     intent: unmarked.length > 0 ? unmarkDoneEdit(plan, unmarked, context) : plan,
     unmarked,
@@ -68,7 +79,7 @@ export const unmarkAssigned = (
 export interface AssignEdit {
   intent: Constraints
   setupId: string
-  /** A setup was added for it, facing its way. */
+  /** A setup was added for it, held its way. */
   added: boolean
   /** It was assigned there already, and is now unassigned. */
   unassigned: boolean
@@ -77,21 +88,26 @@ export interface AssignEdit {
 }
 
 /**
- * Assign a feature into a group, or into the one facing its direction (adding one where none
- * does), or — assigned there already — unassign it. A new assignment replaces the person's
- * assignments whose every face it covers. One edit.
+ * Assign a feature into a frame, or into the first setup reaching its direction (adding a setup
+ * where none does), or — assigned there already — unassign it. A new assignment replaces the
+ * person's assignments whose every face it covers. One edit.
  */
 export const assignEdit = (
   plan: Constraints,
   tag: string,
-  /** `newId` is for the setup an assignment from a direction adds. */
-  at: { groupId: string } | { direction: PlanDirection; newId: string },
+  /** `id` is for the setup an assignment from a direction adds (`assignFrom`). */
+  at: FrameRef | { direction: PlanDirection; id: string },
   context: AssignContext,
 ): AssignEdit | Refused => {
   const result =
-    'groupId' in at
+    'setupId' in at
       ? assignInto(plan.setups, { ...at, tag })
-      : assignFrom(plan.setups, { ...at, tag, nameGroup: context.nameGroup })
+      : assignFrom(plan.setups, {
+          ...at,
+          tag,
+          defaults: context.defaults,
+          maxTiltOf: context.maxTiltOf,
+        })
   if ('refused' in result) {
     return result
   }
@@ -106,39 +122,38 @@ export const assignEdit = (
       unmarked: [],
     }
   }
-  return { ...withAssignment(plan, tag, result.setups, context), setupId, added, unassigned }
+  return { ...withAssignment(plan, [tag], result.setups, context), setupId, added, unassigned }
 }
 
 /**
  * The plan once `tag` is assigned where `assigned` (the setups with the assignment made) has it:
  * the person's assignments it covers unassigned, and its faces no longer done (`unmarkAssigned`).
- * What every way of assigning one feature ends with — `assignEdit`, and a row dropped in a group.
+ * What `assignEdit` ends with.
  */
 export const withAssignment = (
   plan: Constraints,
-  tag: string,
+  tags: ReadonlyArray<string>,
   assigned: ReadonlyArray<DraftSetup>,
-  context: AssignContext,
+  context: Pick<AssignContext, 'kernel' | 'regionsOf'>,
 ): { intent: Constraints; replaced: Array<string>; unmarked: Array<number> } => {
-  const replaced = replacedBy(plan.setups, tag, context.regionsOf)
-  const setups = replaced.reduce(
-    (all, each) => unassignFeature(all, each.setupId, each.tag),
-    [...assigned],
-  )
+  const replaced = tags.flatMap((tag) => replacedBy(plan.setups, tag, context.regionsOf))
+  const setups = replaced
+    .filter((each) => !tags.includes(each.tag))
+    .reduce((all, each) => unassignFeature(all, each.setupId, each.tag), [...assigned])
   return {
-    ...unmarkAssigned({ ...plan, setups }, [tag], context),
-    replaced: replaced.map((each) => each.tag),
+    ...unmarkAssigned({ ...plan, setups }, tags, context),
+    replaced: [...new Set(replaced.map((each) => each.tag))].filter((tag) => !tags.includes(tag)),
   }
 }
 
 /**
- * What a click does to its feature: a left click assigns it in the group, or — in it already —
+ * What a click does to its feature: a left click assigns it in the frame, or — in its setup already —
  * leaves it there (`add`: a pick among its readings adds another); a right click takes it out,
  * unassigned.
  */
 type AssignTarget = 'assign' | 'add' | 'takeOut'
 
-/** What a click made of a feature: assigned in the group, left in it, or taken out. */
+/** What a click made of a feature: assigned in the frame, left in it, or taken out. */
 export interface AssignChange {
   tag: string
   target: AssignTarget
@@ -173,52 +188,63 @@ export const takeBack = (
 }
 
 /**
- * Turn a feature's assignment to a group on or off: a feature assigned in the group is taken out —
- * unassigned, left to Toolpath; any other is assigned there, and `unmarked` names the regions the
- * assignment stopped marking done. An app calls it for a click on the part while a group is open,
- * and words the status line itself.
+ * Turn a feature's assignment to a frame's setup on or off: a feature stated in the setup is taken
+ * out — unassigned, left to Toolpath; any other is stated there, from its direction, and
+ * `unmarked` names the regions the assignment stopped marking done. An app calls it for a click on
+ * the part while a frame is open, and words the status line itself.
  */
 export const toggleAssignment = (
   plan: Constraints,
   feature: {
     tag: string
     direction: PlanDirection
-    /** Assigned in the group. */
-    inGroup: boolean
+    /** Stated in the frame's setup. */
+    inFrame: boolean
   },
-  group: { id: string },
+  frame: FrameRef,
   context: AssignContext,
 ): { intent: Constraints; unmarked: Array<number> } => {
-  if (feature.inGroup) {
+  if (feature.inFrame) {
     return {
-      intent: { ...plan, setups: unassignFeature(plan.setups, group.id, feature.tag) },
+      intent: { ...plan, setups: unassignFeature(plan.setups, frame.setupId, feature.tag) },
       unmarked: [],
     }
   }
-  const assigned = assignHere(plan, feature.tag, group.id, context)
+  const assigned = assignHere(
+    plan,
+    feature.tag,
+    { ...frame, direction: feature.direction },
+    context,
+  )
   return { intent: assigned.intent, unmarked: assigned.unmarked }
 }
 
 /**
- * Assign a feature in a group, by `assignEdit` — which never refuses a group named — kept
- * assigned there: the plan, and the faces the assignment unmarked.
+ * Assign a feature in a setup from a direction, by `assignEdit`, kept assigned there: the plan,
+ * and the faces the assignment unmarked. A setup gone changes nothing.
  */
 const assignHere = (
   plan: Constraints,
   tag: string,
-  groupId: string,
+  frame: FrameRef,
   context: AssignContext,
 ): { intent: Constraints; unmarked: Array<number> } => {
-  if (assignedIn(plan.setups, tag) === groupId) {
+  if (assignedIn(plan.setups, tag) === frame.setupId) {
     return { intent: plan, unmarked: [] }
   }
-  const assigned = assignEdit(plan, tag, { groupId }, context)
+  const assigned = assignEdit(plan, tag, frame, context)
   return 'refused' in assigned ? { intent: plan, unmarked: [] } : assigned
 }
 
+/** A reading picked in a frame, stated from the direction it is read from, else the frame's. */
+const readingIn = (frame: FrameRef, reading: string, context: AssignContext): FrameRef => ({
+  setupId: frame.setupId,
+  direction: context.directionOf?.(reading) ?? frame.direction,
+})
+
 /**
  * A line's choice among the features its click read. On an assignment: itself, or another assigned
- * in its place. On a feature left in the group (`add`): itself, or another assigned there too — as
+ * in its place. On a feature left in the frame (`add`): itself, or another assigned there too — as
  * any assignment, replacing the assignments it covers. On a feature taken out: itself, or another
  * taken out in its place, the line's assigned back. Answers the plan, and the lines whose choice is
  * made — an assignment swapped away keeps its choice unmade, so undo brings it back to be made.
@@ -228,14 +254,14 @@ export const chooseReading = (
   saved: Constraints,
   line: AssignChange,
   reading: string,
-  group: { id: string; direction: PlanDirection },
+  frame: FrameRef,
   context: AssignContext,
 ): { intent: Constraints; chosen: Array<string> } => {
   if (reading === line.tag) {
     return { intent: plan, chosen: [reading] }
   }
   const choose = CHOSEN_FOR[line.target]
-  return { intent: choose({ plan, saved, line, reading, group, context }), chosen: [reading] }
+  return { intent: choose({ plan, saved, line, reading, frame, context }), chosen: [reading] }
 }
 
 /** A line's choice among its click's readings, another than its own, with all it is given. */
@@ -244,7 +270,7 @@ interface ReadingChoice {
   saved: Constraints
   line: AssignChange
   reading: string
-  group: { id: string; direction: PlanDirection }
+  frame: FrameRef
   context: AssignContext
 }
 
@@ -252,20 +278,20 @@ interface ReadingChoice {
  * On an assignment: what the assignment took put back, it leaves, and the one chosen is assigned in
  * its place.
  */
-const chosenForAssign = ({ plan, saved, line, reading, group, context }: ReadingChoice) => {
+const chosenForAssign = ({ plan, saved, line, reading, frame, context }: ReadingChoice) => {
   const left = letGo(takeBack(plan, saved, line.tag, context), line.tag)
-  return assignHere(left, reading, group.id, context).intent
+  return assignHere(left, reading, readingIn(frame, reading, context), context).intent
 }
 
-/** On a feature left in the group: the one chosen assigned there too. */
-const chosenForAdd = ({ plan, reading, group, context }: ReadingChoice) =>
-  assignHere(plan, reading, group.id, context).intent
+/** On a feature left in the frame: the one chosen assigned there too. */
+const chosenForAdd = ({ plan, reading, frame, context }: ReadingChoice) =>
+  assignHere(plan, reading, readingIn(frame, reading, context), context).intent
 
-/** On a feature taken out: it goes back in the group, and the one chosen is taken out instead. */
-const chosenForTakeOut = ({ plan, line, reading, group, context }: ReadingChoice) => {
-  const back = assignHere(plan, line.tag, group.id, context).intent
-  return assignedIn(back.setups, reading) === group.id
-    ? { ...back, setups: unassignFeature(back.setups, group.id, reading) }
+/** On a feature taken out: it goes back in the frame, and the one chosen is taken out instead. */
+const chosenForTakeOut = ({ plan, line, reading, frame, context }: ReadingChoice) => {
+  const back = assignHere(plan, line.tag, readingIn(frame, line.tag, context), context).intent
+  return assignedIn(back.setups, reading) === frame.setupId
+    ? { ...back, setups: unassignFeature(back.setups, frame.setupId, reading) }
     : back
 }
 

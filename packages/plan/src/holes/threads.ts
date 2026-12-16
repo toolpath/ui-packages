@@ -2,8 +2,8 @@ import { catalogThread, THREAD_CATALOG, type CatalogThread, type ThreadDimension
 
 /*
   Threads a person states on holes: a thread for a plain hole, another for a modeled one, or none
-  where the model draws one. A thread is the hole's faces', as Ignore is, not a folder's: it is kept
-  by region beside the setups, and no reshaping of folders carries it. Toolpath cuts a stated thread
+  where the model draws one. A thread is the hole's faces', as Ignore is, not a frame's: it is kept
+  by region beside the setups, and no reshaping of the plan carries it. Toolpath cuts a stated thread
   over the geometry as drawn: a hole drawn smaller is drilled out to the thread's tap drill, but one
   narrower than the thread's crest is refused by the Engine (`refused_plan_spec`).
 */
