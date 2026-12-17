@@ -1,5 +1,52 @@
 # @toolpath/api
 
+## 0.31.1
+
+### Patch Changes
+
+- e7ac5b2: Regenerate the TypeScript SDK for Engine API 1.54.1.
+
+  ### Engine API 1.54.1
+
+  A STEP solid whose void crosses its outer shell, or comes within 1 µm of it, is refused rather than
+  read as solid material, and plans can differ. This release moves the Engine API from tp-kernel
+  0.40.1 to 0.40.2, so parts, plans, toolpaths and multi-body files can read differently. No field or
+  shape changes.
+
+  **Parts and multi-body files** (`POST /v1/parts`, `PATCH /v1/files/{id}`,
+  `POST /v1/files/{id}/parts`):
+
+  - A STEP solid whose void crosses its outer shell, or comes within 1 µm of it, is refused. It used
+    to be read as its outer shell with the void filled, material the file does not state. Inspecting
+    a file that holds such a solid fails with `unreadable_file:`, and so does any job reading a body
+    of that file, whichever body it is and even where the file was inspected before this release.
+  - A SolidWorks part that holds bodies imported or inserted outside its saved model is read whole.
+    Those bodies used to be left out, so such a file can now list more bodies. An ACIS file whose face
+    trims stray slightly from a tolerant edge is read without a translator, so a body's `boundingBox`
+    can be tighter. A part or stock body chosen from such a file before this release is found again
+    by its name and bounding box, at its index or wherever exactly one body matches both; otherwise
+    its job fails with `body_mismatch`.
+
+  **Plans** (`POST /v1/parts/{id}/plans`, `POST /v1/parts/{id}/toolpaths`,
+  `POST /v1/plans/{planId}/toolpaths`):
+
+  - A whole-part rough also roughs the outer fillets beside the features it roughs, where the same
+    tool used to rough the part a second time for those fillets alone, so such a part plans fewer
+    actions.
+  - A feature that another setup machines some regions of can stay whole where the plan scores
+    better that way: an open pocket that shares a sliver of its floor with another setup stays an
+    open pocket. Such a part can be planned in other setups.
+  - Fixes to roughing's turns, entries and timeouts, to 3D surface finishes, to collisions in
+    lead-outs and rapids, to holders meeting the stock in hole cycles, and to the order of facing and
+    profile finishes move toolpaths, their `machiningTime`, and a quote built on them.
+
+  **Kernel:** this release moves the Engine API from tp-kernel 0.40.1 to 0.40.2.
+
+  - A part's `preparationId` changes, as it does at each kernel release: a `planSpec` read before
+    this release, including one a plan stored and a recalculation carries, fails its job with
+    `stale_regions`, and the failed job is not charged. Analyze the part again and state the spec
+    afresh.
+
 ## 0.31.0
 
 ### Minor Changes
