@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 // Packs the built package, installs the tarball in a fresh npm fixture, and runs and
 // type-checks a consumer against it. Run `pnpm build` first (`pnpm pack:check` does).
 const packageRoot = fileURLToPath(new URL('..', import.meta.url))
-const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')
+// The `typescript` dev dependency is TypeScript 6's package, whose compiler binary is `tsc6`.
+const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc6')
 const fixtureRoot = await mkdtemp(join(tmpdir(), 'toolpath-api-package-'))
 const run = (command, args, cwd) =>
   execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
