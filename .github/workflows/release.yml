@@ -176,7 +176,8 @@ jobs:
           pnpm exec changeset tag
 
       # Every package's current version whose tag exists gets a GitHub release with its CHANGELOG
-      # section, unless it has one, so a re-run creates the releases an earlier attempt missed.
+      # section, unless it has one, so a re-run creates the releases an earlier attempt missed. A
+      # package with no CHANGELOG yet gets "Initial release."
       - name: Push the version tags and create their GitHub releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -216,14 +217,21 @@ jobs:
             fi
             version="${tag##*@}"
             notes="$RUNNER_TEMP/release-notes.md"
-            awk -v heading="## $version" '
-              $0 == heading { found = 1; next }
-              found && /^## / { exit }
-              found { print }
-            ' "$(dirname "$manifest")/CHANGELOG.md" > "$notes"
-            if [ ! -s "$notes" ]; then
-              echo "::error::The CHANGELOG for $tag has no section for $version."
-              exit 1
+            changelog="$(dirname "$manifest")/CHANGELOG.md"
+            # A package's first version comes from its manifest, not from a Changeset, so the
+            # package has no CHANGELOG until its second version.
+            if [ ! -f "$changelog" ]; then
+              echo 'Initial release.' > "$notes"
+            else
+              awk -v heading="## $version" '
+                $0 == heading { found = 1; next }
+                found && /^## / { exit }
+                found { print }
+              ' "$changelog" > "$notes"
+              if [ ! -s "$notes" ]; then
+                echo "::error::The CHANGELOG for $tag has no section for $version."
+                exit 1
+              fi
             fi
             prerelease=()
             if [[ "$version" == *-* ]]; then
