@@ -3,8 +3,9 @@ import { Popover } from '@base-ui/react/popover'
 
 /*
   The light card that Callout, HelpPopover and Tour share: its surface and type, and the motion and
-  arrow that tie it to its anchor. Internal, and not exported from the package. Kept as lists so each
-  component can put its own padding and width between them in the order Callout always had.
+  arrow that tie it to its anchor; and the dark tooltip. Internal, and not exported from the package.
+  Kept as lists so each component can put its own padding and width between them in the order
+  Callout always had.
 */
 
 /** The card itself: white on a grey ring, zinc in the dark, and its text. */
@@ -18,6 +19,17 @@ export const popupMotion = [
   'transition duration-200 ease-in-out',
   'data-[side=top]:origin-bottom',
   'data-[side=bottom]:origin-top',
+  'data-[side=left]:origin-right',
+  'data-[side=right]:origin-left',
+]
+
+/** The dark tip `Tooltip` shows, which a `Button`'s `disabledReason` shows too. */
+export const tooltipSurface = [
+  'bg-gray-800/90 text-white dark:bg-black/50 dark:backdrop-blur-sm dark:text-zinc-100 text-xs rounded-md break-words font-body font-medium',
+  'dark:border dark:border-zinc-900',
+  'px-3 py-1 transition duration-300 ease-in-out max-w-72',
+  'data-[side=top]:origin-bottom data-[side=top]:-mb-1',
+  'data-[side=bottom]:origin-top data-[side=bottom]:-mt-1',
   'data-[side=left]:origin-right',
   'data-[side=right]:origin-left',
 ]

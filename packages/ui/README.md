@@ -179,7 +179,7 @@ installed version.
 
 | Export                                      | Use and notable API                                                                                                                                                               |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Button`                                    | Actions or links (`asLink` + `href`). `variant`, `size`, `shape`, `full`, `disabled`, `isLoading`.                                                                                |
+| `Button`                                    | Actions or links (`asLink` + `href`). `variant`, `size`, `shape`, `full`, `disabled`, `disabledReason`, `isLoading`.                                                              |
 | `IconButton`                                | Icon-only actions, optionally `toggled` or with `IconButton.Indicator`.                                                                                                           |
 | `Input`                                     | Text, search, or numeric input; requires `id` and `name`. `onValueChange` receives a string, or `null` when a number input is cleared.                                            |
 | `DatePicker` / `DateTimePicker`             | Controlled dates or local date-times. `value`, `onValueChange`, `precision`, `hourCycle`, `min`, `max`, `size`, `variant`; canonical form submission.                             |
@@ -190,7 +190,7 @@ installed version.
 | `Switch`                                    | Boolean control with `checked` and `onCheckedChange`.                                                                                                                             |
 | `Slider`                                    | Numeric control with `value` and `onValueChange`; the callback receives a number.                                                                                                 |
 | `Combobox`                                  | Selection/search with required `items`; `Button`, `Trigger`, `Value`, `Input`, `Popover`, `List`, `Item`, `ItemIndicator`, `Empty`, `Group`, `GroupLabel`, `Icon`, `useCombobox`. |
-| `Menu`                                      | Dropdown or context menu (`context`); `Trigger`, `Popover`, `Item`, `Divider`, `Submenu`, `SubmenuTrigger`, `useMenu`.                                                            |
+| `Menu`                                      | Dropdown or context menu (`context`); `Trigger`, `Popover`, `Item` (`icon`, `description`), `Divider`, `Submenu`, `SubmenuTrigger`, `useMenu`.                                    |
 | `Tooltip`                                   | Wrap one element and supply `tip`; supports placement and delay props. Creates its own provider. Without a `tip` it stays closed, its child unmoved.                              |
 | `Dialog`                                    | Promise-based confirmations; `Provider`, `useDialog`, `Title`, `Message`, `Actions`, `Confirm`, `Dismiss`.                                                                        |
 | `Toast`                                     | Bottom-right feedback stack; `Provider`, `List`, `useToastManager`.                                                                                                               |
@@ -215,6 +215,7 @@ installed version.
 | `ProgressBar`                               | Numeric `progress` in the range 0–100, not 0–1.                                                                                                                                   |
 | `Card`                                      | Bordered content container.                                                                                                                                                       |
 | `Field`                                     | Settings-row layout with `title`, optional `description`/`content`, and a control as children. It does not create an input label.                                                 |
+| `FormField`                                 | A labelled form control: `label`, the control as children, and optional `help` beside the label. See below.                                                                       |
 | `PageHeader`                                | Page title with optional actions as children.                                                                                                                                     |
 | `Attribution`                               | Activity metadata composed with `Action`, `By`, and `At` (`date`, optional `hideTime`).                                                                                           |
 | `RulesEditor`, `FeaturePanel`, `ReachChart` | The DFM views over `@toolpath/dfm`, and their parts. See [DFM views](#dfm-views).                                                                                                 |
@@ -298,6 +299,32 @@ and handle submission on the form, as in the quick start. On a native Button, an
 `onClick` handler prevents the button's default action. `isLoading` replaces the label
 with an animation; also pass `disabled` to prevent repeated activation.
 
+Where a button is off for a reason the user can act on, pass `disabledReason` rather
+than `disabled`. The button looks disabled but stays focusable: it is `aria-disabled`,
+described by the reason, and shows the reason as a tooltip on hover, focus and tap (a
+tapped reason closes at a press elsewhere or after a few seconds; Escape closes it too). A press shows
+the reason instead of calling `onClick` or submitting the form. The button is the same
+element with or without a reason, so it keeps its place and its focus as one comes and goes.
+
+```tsx
+<Button variant="primary" disabledReason={edits ? undefined : 'Nothing to apply'} onClick={apply}>
+  Apply
+</Button>
+```
+
+For a labelled field, `FormField` wraps its control in a `<label>`, so clicking the text
+focuses the control. Its `help`, such as a `HelpPopover`, sits at the label's end but
+outside the label, so it does not become part of the control's name.
+
+```tsx
+<FormField
+  label="Machining rate"
+  help={<HelpPopover label="About Machining rate">What an hour of machining costs.</HelpPopover>}
+>
+  <Input id="rate" name="rate" />
+</FormField>
+```
+
 | Prop             | Values                                                                  | Default   |
 | ---------------- | ----------------------------------------------------------------------- | --------- |
 | `Button.variant` | `default`, `primary`, `secondary`, `info`, `muted`, `danger`, `success` | `default` |
@@ -366,6 +393,17 @@ export const PartMenu = ({ onRename }: { onRename: () => void }) => (
     </Menu.Popover>
   </Menu>
 )
+```
+
+`Menu.Item` takes an `icon`, centred on its first line, and a `description`: a quieter
+line under the label, read as the item's description. On a disabled item, use it to say
+why the item is off; it stays legible while the label is greyed. Give the `Menu.Popover`
+a width such as `className="max-w-60"` for long descriptions to wrap.
+
+```tsx
+<Menu.Item disabled icon={<CheckCircleIcon aria-hidden />} description="Approve the estimate first">
+  Move to Quote
+</Menu.Item>
 ```
 
 For a right-click menu, use `<Menu context>` and put the target inside
@@ -696,7 +734,9 @@ an ×; `Callout.Content`'s `closeLabel` names it ("Close" by default).
 ### Help popovers and tours
 
 `HelpPopover` is a `?` button beside a control or label. It opens as the pointer
-rests on it, and on click, Enter or Space (`openOnHover={false}` for click only);
+rests on it, and on click, Enter or Space (`openOnHover={false}` for click only).
+Opened by a press, focus moves into the popup, so a link in it is reachable from the
+keyboard; opened on hover it leaves focus alone.
 Escape or a press elsewhere closes it and focus returns to the button. It is `lg`
 by default, a mark big enough to find beside a label. Use it where a tooltip would be too long, or
 where help must be reachable by keyboard and touch. `popupProps` spreads onto the

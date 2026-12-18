@@ -1,5 +1,11 @@
 # @toolpath/quoting
 
+## 3.1.0
+
+### Minor Changes
+
+- 6ca3e4f: Add `OUT_OF_CREDIT` and `RATE_LIMITED`, the words for a part Toolpath refused for an organization out of usage credits (402) or for too many requests (429), `refusalWordsFor` to choose them by status, and `failureCauseOf` to name the cause of a failed part's recorded error. Both can be tried again, as before.
+
 ## 3.0.0
 
 ### Major Changes

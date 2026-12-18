@@ -1,5 +1,11 @@
 # @toolpath/ui
 
+## 2.1.0
+
+### Minor Changes
+
+- c7d5dcc: `Button` takes `disabledReason`: the button looks disabled but stays focusable, is `aria-disabled` and described by the reason, shows the reason as a tooltip on hover, focus and tap, and does not call `onClick` or submit its form. `Menu.Item` takes an `icon`, centred on its first line, and a `description`, a quieter line under the label that is the item's accessible description and stays legible on a disabled item, to say why it is off. `FormField` is a labelled form control: a `<label>` wrapping its control, with optional `help` (such as a `HelpPopover`) beside the label but outside it.
+
 ## 2.0.0
 
 ### Major Changes

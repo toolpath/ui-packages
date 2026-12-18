@@ -1,4 +1,4 @@
-import React, { Ref, useCallback, useEffect, useRef } from 'react'
+import React, { ReactNode, Ref, useCallback, useEffect, useId, useRef } from 'react'
 import { Menu as BaseMenu, MenuItemProps as BaseMenuItemProps, ContextMenu } from '@base-ui/react'
 import { cn } from '../common'
 import { useMenu } from './menu-context'
@@ -11,6 +11,13 @@ type BaseUIEvent<E extends React.SyntheticEvent> = E & {
 export type MenuItemProps = BaseMenuItemProps & {
   variant?: 'default' | 'danger'
   ref?: Ref<HTMLElement>
+  /** Leads the item, centred on its first line. */
+  icon?: ReactNode
+  /**
+   * A quieter line under the label: what the choice does, or, on a disabled item, why it is off. It
+   * stays legible while the item is disabled, and is the item's description rather than its name.
+   */
+  description?: ReactNode
 }
 
 export const Item = ({
@@ -20,9 +27,34 @@ export const Item = ({
   variant = 'default',
   ref,
   onClick,
+  icon,
+  description,
   ...props
 }: MenuItemProps) => {
   const { context } = useMenu()
+  const descriptionId = useId()
+  const content =
+    icon || description ? (
+      <span className="flex items-start gap-2">
+        {icon ? <span className="flex h-4 shrink-0 items-center">{icon}</span> : null}
+        <span>
+          <span className="block">{children}</span>
+          {description ? (
+            // Out of the item's name, so it is said once, as its description.
+            <span
+              id={descriptionId}
+              aria-hidden
+              className="block whitespace-normal text-gray-300 dark:text-zinc-400"
+            >
+              {description}
+            </span>
+          ) : null}
+        </span>
+      </span>
+    ) : (
+      children
+    )
+  const describedProps = description ? { 'aria-describedby': descriptionId } : {}
 
   // Wrap onClick to stop propagation, preventing parent click handlers from firing
   const handleClick = (event: BaseUIEvent<React.MouseEvent<HTMLDivElement>>) => {
@@ -124,26 +156,28 @@ export const Item = ({
   if (context) {
     return (
       <ContextMenu.Item
+        {...describedProps}
         {...props}
         onClick={handleClick}
         disabled={disabled}
         ref={setRefs}
         className={itemClassName}
       >
-        {children}
+        {content}
       </ContextMenu.Item>
     )
   }
 
   return (
     <BaseMenu.Item
+      {...describedProps}
       {...props}
       onClick={handleClick}
       disabled={disabled}
       ref={ref}
       className={itemClassName}
     >
-      {children}
+      {content}
     </BaseMenu.Item>
   )
 }

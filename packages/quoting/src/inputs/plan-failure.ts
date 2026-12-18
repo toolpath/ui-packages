@@ -122,6 +122,38 @@ export const STOCK_BODY_LOST =
 export const STOCK_BODY_UNUSABLE =
   'Toolpath can’t cut this part from its stock body. Choose another body as its stock, or remove it as stock.'
 
+/**
+ * Why Toolpath refused a send it meters (402 `limit_exceeded`): the organization has used its
+ * included quota, and is out of usage credits or over its monthly spend limit. Only the
+ * organization can lift it, in the Toolpath portal; sending again then goes through.
+ */
+export const OUT_OF_CREDIT =
+  'Out of Toolpath usage credits or over the monthly spend limit: add credits or raise the limit in the Toolpath portal.'
+
+/**
+ * Why Toolpath refused a request for being one of too many from the app's key in its window (429
+ * `rate_limited`): the window passes by itself.
+ */
+export const RATE_LIMITED =
+  'Too many requests reached Toolpath this minute: wait a minute, then try again.'
+
+/**
+ * The words for a refusal by Toolpath's status, where the status says why (402, 429); null for any
+ * other, which is shown as Toolpath said it.
+ */
+export const refusalWordsFor = (status: number): string | null =>
+  status === 402 ? OUT_OF_CREDIT : status === 429 ? RATE_LIMITED : null
+
+/** What a refusal known by its status came of (`refusalWordsFor`). */
+export type FailureCause = 'out_of_credit' | 'rate_limited'
+
+/**
+ * The known cause a failed part's error was recorded as, from its words, or null for any other
+ * failure. Read where the cause decides what to say or link beside the error.
+ */
+export const failureCauseOf = (error: string | null): FailureCause | null =>
+  error === OUT_OF_CREDIT ? 'out_of_credit' : error === RATE_LIMITED ? 'rate_limited' : null
+
 /** The code a job's `error` begins with (`body_mismatch: …`), or null for none. */
 const failureCode = (error: string): string | null => /^([a-z_]+):/.exec(error)?.[1] ?? null
 

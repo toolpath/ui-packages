@@ -1,6 +1,6 @@
 {
   "name": "@toolpath/ui",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Toolpath React and Tailwind UI primitives, and the DFM views",
   "license": "MIT",
   "engines": {

@@ -7,6 +7,7 @@ import {
   TooltipRootProps,
 } from '@base-ui/react'
 import { cn } from '../common'
+import { tooltipSurface } from '../common/popup'
 
 export type TooltipProps = TooltipProviderProps &
   TooltipRootProps &
@@ -100,19 +101,7 @@ export const Tooltip = memo(
                 sideOffset={sideOffset}
                 {...(positionerProps as TooltipPositionerProps)}
               >
-                <BaseTooltip.Popup
-                  className={cn(
-                    'bg-gray-800/90 text-white dark:bg-black/50 dark:backdrop-blur-sm dark:text-zinc-100 text-xs rounded-md break-words font-body font-medium',
-                    'dark:border dark:border-zinc-900',
-                    'px-3 py-1 transition duration-300 ease-in-out max-w-72',
-                    'data-[side=top]:origin-bottom data-[side=top]:-mb-1',
-                    'data-[side=bottom]:origin-top data-[side=bottom]:-mt-1',
-                    'data-[side=left]:origin-right',
-                    'data-[side=right]:origin-left',
-                  )}
-                >
-                  {tip}
-                </BaseTooltip.Popup>
+                <BaseTooltip.Popup className={cn(...tooltipSurface)}>{tip}</BaseTooltip.Popup>
               </BaseTooltip.Positioner>
             </BaseTooltip.Portal>
           ) : null}

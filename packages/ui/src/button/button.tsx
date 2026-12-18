@@ -1,7 +1,22 @@
-import React, { Dispatch, HTMLAttributes, MouseEvent, ReactNode, Ref } from 'react'
+import React, {
+  Dispatch,
+  HTMLAttributes,
+  MouseEvent,
+  ReactNode,
+  Ref,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react'
+import { Tooltip as BaseTooltip } from '@base-ui/react'
 import { cn } from '../common'
+import { tooltipSurface } from '../common/popup'
 import { Link } from '../link'
 import { AnimatedEllipsis } from './animated-ellipsis'
+
+/** How long a reason opened by a tap stays, where no pointer leaving or focus moving closes it. */
+const REASON_MS = 4000
 
 export type ButtonProps = HTMLAttributes<HTMLButtonElement | HTMLAnchorElement> & {
   children: ReactNode
@@ -9,6 +24,12 @@ export type ButtonProps = HTMLAttributes<HTMLButtonElement | HTMLAnchorElement> 
   size?: 'sm' | 'md' | 'lg'
   shape?: 'default' | 'pill'
   disabled?: boolean
+  /**
+   * Why the button does nothing now. It looks disabled but stays focusable: it is `aria-disabled`,
+   * described by the reason, and shows the reason as a tooltip on hover, focus and tap instead of
+   * calling `onClick`. Over `disabled`, which takes it out of the tab order and says nothing.
+   */
+  disabledReason?: string
   isLoading?: boolean
   onClick?: Dispatch<MouseEvent>
   type?: 'button' | 'submit' | 'reset'
@@ -34,10 +55,93 @@ export const Button = ({
   href,
   form,
   full = false,
-  disabled,
+  disabled: disabledProp,
+  disabledReason,
   ref,
+  'aria-describedby': describedBy,
+  onPointerDown,
+  onPointerEnter,
+  onPointerLeave,
+  onFocus,
+  onBlur,
   ...props
 }: ButtonProps) => {
+  const reason = disabledReason || undefined
+  // Drawn disabled either way; only `disabled` without a reason disables the element itself.
+  const disabled = Boolean(disabledProp) || reason !== undefined
+  const reasonId = useId()
+  // Open for the words it was opened on: a reason that changes does not open by itself.
+  const [openFor, setOpenFor] = useState<string | null>(null)
+  const anchor = useRef<HTMLElement | null>(null)
+  /*
+    A reason opened by a tap: on touch no pointer leaves and focus may not move, so it closes at a
+    press elsewhere or after a moment. Counted, so a second tap starts the moment again.
+  */
+  const [tapped, setTapped] = useState(0)
+  const touch = useRef(false)
+  useEffect(() => {
+    if (tapped === 0) {
+      return
+    }
+    const close = () => {
+      setOpenFor(null)
+      setTapped(0)
+    }
+    const pressed = (event: PointerEvent) => {
+      if (!(event.target instanceof Node && anchor.current?.contains(event.target))) {
+        close()
+      }
+    }
+    const timer = setTimeout(close, REASON_MS)
+    document.addEventListener('pointerdown', pressed, true)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('pointerdown', pressed, true)
+    }
+  }, [tapped])
+
+  const showReason = (event: React.SyntheticEvent<HTMLElement>) => {
+    if (reason !== undefined) {
+      anchor.current = event.currentTarget
+      setOpenFor(reason)
+    }
+  }
+  const hideReason = () => {
+    setOpenFor(null)
+    setTapped(0)
+  }
+  // The tooltip's own handlers, beside the caller's: on the element itself, so the button is never
+  // wrapped, and keeps its place in the layout and its focus as a reason comes and goes.
+  const reasonProps = {
+    'aria-describedby':
+      [describedBy, reason === undefined ? undefined : reasonId].filter(Boolean).join(' ') ||
+      undefined,
+    onPointerDown: (event: React.PointerEvent<HTMLButtonElement & HTMLAnchorElement>) => {
+      touch.current = event.pointerType === 'touch'
+      onPointerDown?.(event)
+    },
+    onPointerEnter: (event: React.PointerEvent<HTMLButtonElement & HTMLAnchorElement>) => {
+      if (event.pointerType === 'mouse') {
+        showReason(event)
+      }
+      onPointerEnter?.(event)
+    },
+    onPointerLeave: (event: React.PointerEvent<HTMLButtonElement & HTMLAnchorElement>) => {
+      if (event.pointerType === 'mouse') {
+        hideReason()
+      }
+      onPointerLeave?.(event)
+    },
+    onFocus: (event: React.FocusEvent<HTMLButtonElement & HTMLAnchorElement>) => {
+      showReason(event)
+      onFocus?.(event)
+    },
+    onBlur: (event: React.FocusEvent<HTMLButtonElement & HTMLAnchorElement>) => {
+      hideReason()
+      onBlur?.(event)
+    },
+  }
+
   const isMuted = variant === 'muted' && !disabled
   const isPrimary = variant === 'primary' && !disabled
   const isSuccess = variant === 'success' && !disabled
@@ -72,7 +176,16 @@ export const Button = ({
     },
   )
 
-  const clickHandler = (event: React.MouseEvent): void => {
+  const clickHandler = (event: React.MouseEvent<HTMLElement>): void => {
+    // A press on a button with a reason only shows the reason: no submit, link or `onClick`.
+    if (reason !== undefined) {
+      event.preventDefault()
+      showReason(event)
+      if (touch.current) {
+        setTapped((count) => count + 1)
+      }
+      return
+    }
     if (typeof onClick === 'function') {
       if (!asLink) {
         event.preventDefault()
@@ -150,22 +263,19 @@ export const Button = ({
         />,
       )
 
-  if (asLink) {
-    return (
-      <Link
-        ref={ref as Ref<HTMLAnchorElement>}
-        href={disabled ? '#' : href}
-        aria-disabled={disabled}
-        onClick={clickHandler}
-        className={cn('text-inherit no-underline hover:no-underline', buttonClasses)}
-        {...props}
-      >
-        {content}
-      </Link>
-    )
-  }
-
-  return (
+  const element = asLink ? (
+    <Link
+      ref={ref as Ref<HTMLAnchorElement>}
+      href={disabled ? '#' : href}
+      aria-disabled={disabled}
+      onClick={clickHandler}
+      className={cn('text-inherit no-underline hover:no-underline', buttonClasses)}
+      {...props}
+      {...reasonProps}
+    >
+      {content}
+    </Link>
+  ) : (
     <button
       ref={ref as Ref<HTMLButtonElement>}
       aria-label={isLoading ? 'Loading...' : ''}
@@ -174,9 +284,43 @@ export const Button = ({
       onClick={clickHandler}
       className={buttonClasses}
       {...props}
-      disabled={disabled}
+      {...reasonProps}
+      aria-disabled={reason === undefined ? props['aria-disabled'] : true}
+      disabled={reason === undefined ? disabledProp : undefined}
     >
       {content}
     </button>
+  )
+
+  // Always the element first, so it is the same node, with its focus, whether or not it has a reason.
+  return (
+    <>
+      {element}
+      {reason === undefined ? null : (
+        <>
+          <span id={reasonId} className="sr-only">
+            {reason}
+          </span>
+          <BaseTooltip.Root
+            open={openFor !== null && openFor === reason}
+            onOpenChange={(open) => {
+              if (!open) {
+                hideReason()
+              }
+            }}
+          >
+            <BaseTooltip.Portal>
+              <BaseTooltip.Positioner
+                anchor={anchor}
+                sideOffset={8}
+                className="pointer-events-none z-50"
+              >
+                <BaseTooltip.Popup className={cn(...tooltipSurface)}>{reason}</BaseTooltip.Popup>
+              </BaseTooltip.Positioner>
+            </BaseTooltip.Portal>
+          </BaseTooltip.Root>
+        </>
+      )}
+    </>
   )
 }
